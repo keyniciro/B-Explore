@@ -32,7 +32,6 @@ use Laravel\Sanctum\HasApiTokens;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-// role & tenant_id SENGAJA tidak fillable: nilainya hanya boleh diisi server, bukan input pengguna.
 #[Fillable(['name', 'email', 'password'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
@@ -46,21 +45,10 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 
     public const ROLE_ADMIN = 'admin';
 
-    /**
-     * Nilai bawaan model baru. Kolom DB-nya default 'customer', jadi tanpa ini user baru
-     * yang dibuat lewat factory/seeder akan punya role yang tidak dikenal aplikasi.
-     *
-     * @var array<string, mixed>
-     */
     protected $attributes = [
         'role' => self::ROLE_WISATAWAN,
     ];
 
-    /**
-     * Get the attributes that should be cast.
-     *
-     * @return array<string, string>
-     */
     protected function casts(): array
     {
         return [
@@ -76,18 +64,27 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     }
 
     /**
-     * Status akun secara umum. Tabel users belum punya kolom status, jadi semua akun aktif.
-     * (Status MITRA dicek terpisah di isMitraAktif(), supaya mitra yang dinonaktifkan
-     * tetap bisa memakai portal wisatawan.)
+     * Admin selalu dianggap sudah terverifikasi tanpa perlu klik link verifikasi email.
      */
+    public function hasVerifiedEmail(): bool
+    {
+        if ($this->role === self::ROLE_ADMIN) {
+            return true;
+        }
+
+        return ! is_null($this->email_verified_at);
+    }
+
     public function isActive(): bool
     {
         return true;
     }
 
-    /**
-     * Punya mitra yang berstatus bukan "nonaktif"? (kunci akses portal mitra)
-     */
+    public function isMitra(): bool
+    {
+        return $this->role === self::ROLE_MITRA;
+    }
+
     public function isMitraAktif(): bool
     {
         return $this->role === self::ROLE_MITRA
@@ -95,15 +92,6 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             && $this->mitra->status === Mitra::STATUS_AKTIF;
     }
 
-    /**
-     * Cek hak akses. Role MITRA = WISATAWAN + hak kelola mitranya sendiri (hierarki):
-     *
-     *   wisatawan -> dipenuhi oleh role wisatawan DAN mitra (mitra tetap bisa belanja/checkout)
-     *   mitra     -> hanya role mitra yang tenant-nya aktif
-     *   admin     -> hanya role admin
-     *
-     * Sengaja bukan sekadar membandingkan kolom role: status akun/tenant ikut diperiksa.
-     */
     public function hasRole(string ...$roles): bool
     {
         if (! $this->isActive()) {
@@ -125,10 +113,6 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         return false;
     }
 
-    /**
-     * Beranda setelah login / saat pengguna login membuka halaman tamu. Mitra juga mendarat
-     * di dashboard wisatawan; dashboard mitra dibuka lewat menu "Kelola Mitra".
-     */
     public function homeUrl(): string
     {
         return match ($this->role) {
@@ -138,9 +122,6 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         };
     }
 
-    /**
-     * Get the user's initials
-     */
     public function initials(): string
     {
         $initials = Str::initials($this->name, true);

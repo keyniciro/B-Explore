@@ -7,15 +7,6 @@ use Illuminate\Http\JsonResponse;
 use Laravel\Fortify\Contracts\LoginResponse as LoginResponseContract;
 use Symfony\Component\HttpFoundation\Response;
 
-/**
- * Setelah login berhasil:
- *  - login lewat form admin  -> /admin/dashboard
- *  - login lewat form mitra  -> /mitra/dashboard
- *  - login lewat form lain   -> /dashboard (mitra pun mendarat di sini; ia wisatawan + hak kelola)
- *
- * URL tujuan semula (intended) hanya dipakai bila cocok dengan portal yang dimasuki, supaya
- * kunjungan tamu sebelumnya (mis. /dashboard) tidak membelokkan login portal lain.
- */
 final class LoginResponse implements LoginResponseContract
 {
     public function toResponse($request): Response
@@ -28,12 +19,20 @@ final class LoginResponse implements LoginResponseContract
         $user = $request->user();
         $portal = $request->input('portal');
 
+        // Jika role admin, langsung arahkan ke dashboard admin
+        if ($user->role === User::ROLE_ADMIN) {
+            $request->session()->forget('url.intended');
+
+            return redirect()->route('admin.dashboard');
+        }
+
         $intended = (string) $request->session()->get('url.intended', '');
         $path = ltrim((string) parse_url($intended, PHP_URL_PATH), '/');
         $isMitraUrl = $path === 'mitra' || str_starts_with($path, 'mitra/');
         $isAdminUrl = $path === 'admin' || str_starts_with($path, 'admin/');
+        $isInvalidIntended = in_array($path, ['logout', 'login', 'register', 'email/verify'], true);
 
-        $dipakai = match ($portal) {
+        $dipakai = ! $isInvalidIntended && match ($portal) {
             'mitra' => $isMitraUrl,
             'admin' => $isAdminUrl,
             default => ! $isAdminUrl && (! $isMitraUrl || $user->hasRole(User::ROLE_MITRA)),

@@ -2,7 +2,6 @@
 
 namespace App\Support\Routing;
 
-<<<<<<< HEAD
 use App\Models\User;
 use Closure;
 use Illuminate\Support\Facades\Route;
@@ -15,61 +14,39 @@ use Illuminate\Support\Facades\Route;
 final class PortalRoutes
 {
     /** Halaman publik/tamu (hanya grup 'web'). */
-    public static function publik(Closure $routes): void
+    public static function publik(Closure|string $routes): void
     {
         Route::middleware('web')->group($routes);
     }
 
     /** API stateless (token Sanctum): prefix /api, memakai grup middleware 'api' (tanpa sesi/CSRF). */
-    public static function api(Closure $routes): void
+    public static function api(Closure|string $routes): void
     {
         Route::middleware('api')->prefix('api')->group($routes);
     }
 
     /** Portal wisatawan: harus login, email terverifikasi, role wisatawan. */
-    public static function wisatawan(Closure $routes): void
+    public static function wisatawan(Closure|string $routes): void
     {
         Route::middleware(['web', 'auth', 'verified', 'role:'.User::ROLE_WISATAWAN])
             ->group($routes);
     }
 
     /** Portal mitra: prefix /mitra, nama route mitra.* */
-    public static function mitra(Closure $routes): void
+    public static function mitra(Closure|string $routes): void
     {
-        Route::middleware(['web', 'auth', 'verified', 'role:'.User::ROLE_MITRA])
+        Route::middleware(['web', 'auth', 'verified', 'role:'.User::ROLE_MITRA, 'mitra'])
             ->prefix('mitra')
             ->name('mitra.')
             ->group($routes);
     }
 
-    /** Portal admin: prefix /admin, nama route admin.* */
-    public static function admin(Closure $routes): void
-    {
-        Route::middleware(['web', 'auth', 'verified', 'role:'.User::ROLE_ADMIN])
-=======
-use Closure;
-use Illuminate\Support\Facades\Route;
-
-final class PortalRoutes
-{
+    /** Portal admin: prefix /admin, nama route admin.* (tanpa wajib verifikasi email) */
     public static function admin(Closure|string $routes): void
     {
-        Route::middleware(['web', 'auth', 'verified', 'role:admin'])
->>>>>>> kennzac
+        Route::middleware(['web', 'auth', 'role:'.User::ROLE_ADMIN])
             ->prefix('admin')
             ->name('admin.')
             ->group($routes);
     }
-<<<<<<< HEAD
 }
-=======
-
-    public static function mitra(Closure|string $routes): void
-    {
-        Route::middleware(['web', 'auth', 'verified', 'role:mitra', 'mitra'])
-            ->prefix('mitra')
-            ->name('mitra.')
-            ->group($routes);
-    }
-}
->>>>>>> kennzac

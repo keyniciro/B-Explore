@@ -11,8 +11,8 @@ class DatabaseSeeder extends Seeder
     /**
      * Akun demo untuk pengembangan. Aman dijalankan berulang (idempoten).
      *
-     *  wisatawan@example.com / password  -> portal wisatawan
-     *  mitra@example.com     / password  -> portal mitra (tenant "Wisata Contoh")
+     * wisatawan@example.com / password -> portal wisatawan
+     * mitra@example.com     / password -> portal mitra (tenant "Wisata Contoh")
      */
     public function run(): void
     {
@@ -24,7 +24,6 @@ class DatabaseSeeder extends Seeder
             'email_verified_at' => now(),
         ])->save();
 
-<<<<<<< HEAD
         $mitra = Mitra::unguarded(fn () => Mitra::firstOrCreate(
             ['slug' => 'wisata-contoh'],
             [
@@ -42,13 +41,16 @@ class DatabaseSeeder extends Seeder
             'tenant_id' => $mitra->id,
             'email_verified_at' => now(),
         ])->save();
-=======
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
-        ]);
+
+        User::firstOrCreate(
+            ['email' => 'test@example.com'],
+            [
+                'name' => 'Test User',
+                'password' => 'password',
+                'email_verified_at' => now(),
+            ],
+        );
 
         $this->call(MitraSeeder::class);
->>>>>>> kennzac
     }
 }

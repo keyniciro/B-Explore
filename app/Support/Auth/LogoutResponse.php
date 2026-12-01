@@ -8,7 +8,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Setelah logout: form logout mengirim field `portal`. Dari portal mitra kembali ke
- * /mitra/login, dari portal admin ke /admin/login, selain itu ke halaman awal.
+ * /mitra/login, dari portal admin ke /login, selain itu ke halaman awal.
  */
 final class LogoutResponse implements LogoutResponseContract
 {
@@ -20,7 +20,7 @@ final class LogoutResponse implements LogoutResponseContract
 
         return redirect(match ($request->input('portal')) {
             'mitra' => route('mitra.login'),
-            'admin' => route('admin.login'),
+            'admin' => route('login'),
             default => route('home'),
         });
     }

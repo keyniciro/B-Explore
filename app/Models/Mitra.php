@@ -37,6 +37,11 @@ class Mitra extends Model
         ];
     }
 
+    public function isAktif(): bool
+    {
+        return $this->status === self::STATUS_AKTIF;
+    }
+
     /** @return HasMany<User, $this> */
     public function users(): HasMany
     {
