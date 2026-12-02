@@ -38,8 +38,15 @@
                     @endif
                 @endif
 
-                <a href="{{ route('profile.edit') }}" class="text-sm text-gray-600 hover:text-emerald-700">Profil</a>
-
+                <a href="{{ route('profile.edit') }}"
+                    title="Profil"
+                    aria-label="Profil"
+                    class="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 text-slate-600 transition hover:border-emerald-600 hover:bg-emerald-50 hover:text-emerald-700">
+                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                            <circle cx="12" cy="7" r="4"></circle>
+                        </svg>
+                </a>
                 <span class="text-sm text-gray-600">
                     {{ $user?->name }}
                     <span class="ml-1 inline-block text-xs bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full align-middle">

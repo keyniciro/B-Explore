@@ -1,76 +1,444 @@
 <?php
 
+use App\Models\User;
+use App\Modules\Wisatawan\Data\TouristCartView;
+use App\Modules\Wisatawan\Services\TouristCartService;
 use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 
 new #[Layout('layouts::portal'), Title('Dashboard')] class extends Component {
+    #[Url]
+    public string $searchType = 'package';
+
+    #[Url]
+    public string $destination = 'Kali Sawah';
+
+    #[Url]
+    public string $departureDate = '2026-10-20';
+
+    #[Url]
+    public int $pax = 2;
+
+    public bool $showAllDestinations = false;
+
+    public bool $hasSearched = false;
+
+    public function search(): void
+    {
+        $this->hasSearched = true;
+    }
+
+    public function resetSearch(): void
+    {
+        $this->hasSearched = false;
+    }
+
+    public function addToCart(string $itemType, int $itemId, int $quantity, ?string $departureDate = null): void
+    {
+        app(TouristCartService::class)->add(
+            request(),
+            $itemType,
+            $itemId,
+            max(1, min($quantity, 20)),
+            $departureDate ?: $this->departureDate
+        );
+
+        unset($this->cart);
+    }
+
+    public function updateCartQty(string $lineKey, int $quantity): void
+    {
+        app(TouristCartService::class)->setQuantity(request(), $lineKey, $quantity);
+        unset($this->cart);
+    }
+
+    public function removeCartItem(string $lineKey): void
+    {
+        app(TouristCartService::class)->remove(request(), $lineKey);
+        unset($this->cart);
+    }
+
+    public function clearCart(): void
+    {
+        app(TouristCartService::class)->clear(request());
+        unset($this->cart);
+    }
+
+    /** @return array<string, list<array<string, mixed>>> */
+    #[Computed]
+    public function displayedCatalog(): array
+    {
+        $catalog = $this->catalog;
+
+        if (! $this->hasSearched) {
+            return $catalog;
+        }
+
+        $keyword = mb_strtolower(trim($this->destination));
+
+        $filterByDestination = static function (array $items) use ($keyword): array {
+            if ($keyword === '') {
+                return $items;
+            }
+
+            $matched = array_values(array_filter(
+                $items,
+                static fn (array $item): bool => str_contains(mb_strtolower((string) ($item['title'] ?? '')), $keyword)
+                    || str_contains(mb_strtolower((string) ($item['subtitle'] ?? '')), $keyword)
+            ));
+
+            return $matched !== [] ? $matched : $items;
+        };
+
+        return [
+            'destination' => $filterByDestination($catalog['destination'] ?? []),
+            'package' => $filterByDestination($catalog['package'] ?? []),
+            'ticket' => $filterByDestination($catalog['ticket'] ?? []),
+        ];
+    }
+
     public function name(): string
     {
-        return Auth::user()->name;
+        return (string) (Auth::user()?->name ?? 'Wisatawan');
+    }
+
+    public function toggleAllDestinations(): void
+    {
+        $this->showAllDestinations = ! $this->showAllDestinations;
+    }
+
+    /** @return array<string, list<array<string, mixed>>> */
+    #[Computed]
+    public function catalog(): array
+    {
+        return app(TouristCartService::class)->catalogItems();
+    }
+
+    #[Computed]
+    public function cart(): TouristCartView
+    {
+        return app(TouristCartService::class)->view(request());
     }
 }; ?>
 
-<div class="space-y-8">
-    <div>
-        <h1 class="text-2xl font-bold text-gray-900">Halo, {{ $this->name() }} 👋</h1>
-        <p class="text-gray-500 mt-1">Selamat datang di B-Explore. Temukan destinasi dan tiket wisata Banyuwangi.</p>
-    </div>
+<div id="beranda" class="space-y-8">
+    {{-- Sub-navigasi fitur sesuai Beranda.jpg (menyatu dengan layouts::portal tanpa navbar ganda) --}}
+    <div class="flex flex-wrap items-center justify-between gap-6 rounded-2xl border border-emerald-950/5 bg-white px-5 py-3.5 shadow-sm">
+        <nav class="flex flex-wrap items-center gap-6 md:gap-16 lg:ml-24 text-sm font-medium text-slate-700">
+            <a href="#beranda" class="font-semibold text-emerald-700">Beranda</a>
+            <a href="#tiket" class="hover:text-emerald-700">Tiket</a>
+            <a href="#paket-tour" class="hover:text-emerald-700">Paket Tour</a>
+            <a href="#destinasi" class="hover:text-emerald-700">Destinasi</a>
+            <a href="#tentang-kami" class="hover:text-emerald-700">Tentang kami</a>
+        </nav>
 
-    {{-- Placeholder fitur modul Wisatawan. Anggota tim lain mengganti kartu ini dengan komponen Livewire fiturnya. --}}
-    <div class="grid gap-4 sm:grid-cols-3">
-        <div class="rounded-xl bg-white border border-gray-200 p-5">
-            <p class="font-semibold text-gray-900">Cari Destinasi</p>
-            <p class="text-sm text-gray-500 mt-1">Segera hadir.</p>
-        </div>
-        <a href="{{ route('profile.edit') }}" class="rounded-xl bg-white border border-gray-200 p-5 hover:border-emerald-400 transition">
-            <p class="font-semibold text-gray-900">Profil Saya</p>
-            <p class="text-sm text-gray-500 mt-1">Ubah nama, email, dan keamanan akun.</p>
+        <a href="#keranjang"
+           class="inline-flex items-center gap-2 rounded-full border border-emerald-700/25 bg-emerald-50 px-3.5 py-1.5 text-xs font-bold text-emerald-800 transition hover:bg-emerald-100">
+            <svg class="h-4 w-4 text-emerald-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="9" cy="21" r="1"></circle>
+                <circle cx="20" cy="21" r="1"></circle>
+                <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+            </svg>
+            <span>Keranjang</span>
+            <span class="rounded-full bg-emerald-700 px-2 py-0.5 text-[11px] text-white">
+                {{ $this->cart->totalQuantity }}
+            </span>
         </a>
-        <div class="rounded-xl bg-white border border-gray-200 p-5">
-            <p class="font-semibold text-gray-900">Pesanan &amp; Pembayaran</p>
-            <p class="text-sm text-gray-500 mt-1">Segera hadir.</p>
+    </div>
+
+    {{-- Hero Section --}}
+    <section class="relative pb-10">
+        <div class="relative h-[330px] w-full overflow-hidden rounded-2xl bg-slate-900">
+            <img src="{{ asset('images/bg.jpg') }}"
+                 alt="Keindahan alam Banyuwangi"
+                 class="absolute inset-0 h-full w-full object-cover">
+            <div class="absolute inset-0 bg-gradient-to-r from-black/75 via-black/45 to-black/15"></div>
+
+            <div class="relative z-10 flex h-full flex-col justify-center px-6 pb-10 sm:px-10">
+                <h1 class="text-3xl font-extrabold leading-tight text-white sm:text-5xl">
+                    Jelajahi Keindahan<br>
+                    <span class="text-[#39d96b]">Banyuwangi</span>
+                </h1>
+                <p class="mt-3 max-w-md text-xs leading-relaxed text-white/90 sm:text-sm">
+                    Nikmati liburan dengan pengalaman terbaik melalui pesan tiket yang aman dan terpercaya.
+                </p>
+            </div>
+        </div>
+
+        {{-- Floating Search Box --}}
+        <div class="relative z-20 mx-auto -mt-14 max-w-4xl px-4">
+            <form wire:submit="search" class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xl">
+                <div class="mb-4 flex flex-wrap items-center gap-3">
+                    <button type="button" wire:click="$set('searchType', 'package')"
+                            class="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-bold transition {{ $searchType === 'package' ? 'bg-emerald-700 text-white' : 'border border-emerald-700 text-emerald-800 hover:bg-emerald-50' }}">
+                        <span>Paket Tour</span>
+                    </button>
+                    <button type="button" wire:click="$set('searchType', 'ticket')"
+                            class="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-bold transition {{ $searchType === 'ticket' ? 'bg-emerald-700 text-white' : 'border border-emerald-700 text-emerald-800 hover:bg-emerald-50' }}">
+                        <span>Tiket Transportasi</span>
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-1 items-end gap-4 md:grid-cols-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600">Tujuan Destinasi</label>
+                        <select wire:model="destination" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-800">
+                            <option value="Kali Sawah">Kali Sawah</option>
+                            <option value="Djawatan">Djawatan</option>
+                            <option value="Kawah Ijen">Kawah Ijen</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600">Tanggal Berangkat</label>
+                        <input type="date" wire:model="departureDate"
+                               class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-800">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600">Jumlah Orang</label>
+                        <select wire:model="pax" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-800">
+                            @for ($i = 1; $i <= 8; $i++)
+                                <option value="{{ $i }}">{{ $i }} Orang</option>
+                            @endfor
+                        </select>
+                    </div>
+
+                    <button type="submit"
+                            class="flex items-center justify-between rounded-xl bg-emerald-700 px-5 py-3 text-left text-xs font-bold text-white transition hover:bg-emerald-800">
+                        <span>Let's<br>Search</span>
+                        <span class="text-lg">→</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </section>
+
+    {{-- Konten Utama --}}
+    <div class="grid grid-cols-1 gap-8 lg:grid-cols-12">
+        <div class="space-y-10 lg:col-span-8">
+            <section id="destinasi">
+                <p class="text-[11px] font-bold tracking-widest text-emerald-700 uppercase">Destinasi Populer</p>
+                <div class="mt-1 flex items-end justify-between gap-4">
+                    <h2 class="text-2xl font-extrabold leading-snug text-slate-900">
+                        Jangan Lewatkan<br>
+                        Wisata Favorit di Banyuwangi
+                    </h2>
+                    <button type="button" wire:click="toggleAllDestinations"
+                            class="text-xs font-bold text-emerald-700 hover:underline">
+                        {{ $showAllDestinations ? 'Tampilkan ringkas' : 'Lihat semua' }}
+                    </button>
+                </div>
+
+                <div class="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-3">
+                    @foreach ($this->displayedCatalog['destination'] as $dest)
+                        <article class="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-sm">
+                            <img src="{{ $dest['image'] }}" alt="{{ $dest['title'] }}" class="h-36 w-full object-cover">
+                            <div class="p-3.5">
+                                <h3 class="text-sm font-bold text-slate-900">{{ $dest['title'] }}</h3>
+                                <p class="mt-0.5 text-[11px] text-slate-500">{{ $dest['subtitle'] }}</p>
+
+                                <div x-data="{ qty: {{ $pax }} }" class="mt-3 flex items-center justify-between gap-1.5">
+                                    <div>
+                                        <p class="text-[10px] text-slate-400">Mulai dari</p>
+                                        <p class="text-xs font-extrabold text-emerald-700">
+                                            Rp.{{ number_format($dest['price'], 0, ',', '.') }}
+                                        </p>
+                                    </div>
+
+                                    <div class="flex items-center gap-1">
+                                        <select x-model.number="qty"
+                                                aria-label="Jumlah orang"
+                                                class="rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-[11px] font-semibold text-slate-800">
+                                            @for ($i = 1; $i <= 8; $i++)
+                                                <option value="{{ $i }}">{{ $i }}x</option>
+                                            @endfor
+                                        </select>
+                                        <button type="button"
+                                                wire:click="addToCart('destination', {{ $dest['id'] }}, qty, '{{ $departureDate }}')"
+                                                class="flex h-7 w-7 items-center justify-center rounded-full border border-emerald-700 text-xs font-bold text-emerald-700 transition hover:bg-emerald-700 hover:text-white"
+                                                title="Tambah ke Keranjang">
+                                            +
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </article>
+                    @endforeach
+                </div>
+            </section>
+
+            <section id="paket-tour" class="rounded-2xl border border-slate-200/80 bg-white p-6">
+                <h2 class="text-xl font-extrabold text-slate-900">Paket Tour Pilihan</h2>
+                <div class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+                    @foreach ($this->displayedCatalog['package'] as $pkg)
+                        <div class="flex min-w-0 flex-col justify-between rounded-xl border border-slate-200 p-4">
+                            <div class="min-w-0">
+                                <h3 class="text-sm font-bold text-slate-900">{{ $pkg['title'] }}</h3>
+                                <p class="mt-1 text-xs text-slate-500">{{ $pkg['subtitle'] }}</p>
+
+                                @if (! empty($pkg['facilities']))
+                                    <div class="mt-3 rounded-lg bg-emerald-50/70 p-2.5">
+                                        <p class="text-[11px] font-bold text-emerald-900">Fasilitas Termasuk:</p>
+                                        <ul class="mt-1.5 space-y-1 text-[11px] leading-snug text-slate-700">
+                                            @foreach ($pkg['facilities'] as $facility)
+                                                <li class="flex items-start gap-1.5">
+                                                    <span class="shrink-0 font-bold text-emerald-700">✓</span>
+                                                    <span>{{ $facility }}</span>
+                                                </li>
+                                            @endforeach
+                                        </ul>
+                                    </div>
+                                @endif
+                            </div>
+
+                            <div x-data="{ qty: {{ $pax }} }" class="mt-4 flex items-center justify-between gap-2 pt-2">
+                                <span class="whitespace-nowrap text-sm font-extrabold text-emerald-700">
+                                    Rp.{{ number_format($pkg['price'], 0, ',', '.') }}
+                                </span>
+                                <div class="flex shrink-0 items-center gap-1.5">
+                                    <select x-model.number="qty"
+                                            aria-label="Jumlah orang"
+                                            class="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-slate-800">
+                                        @for ($i = 1; $i <= 8; $i++)
+                                            <option value="{{ $i }}">{{ $i }} Org</option>
+                                        @endfor
+                                    </select>
+                                    <button type="button"
+                                            wire:click="addToCart('package', {{ $pkg['id'] }}, qty, '{{ $departureDate }}')"
+                                            class="whitespace-nowrap rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800">
+                                        + Keranjang
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            </section>
+
+            <section id="tiket" class="rounded-2xl border border-slate-200/80 bg-white p-6">
+                <h2 class="text-xl font-extrabold text-slate-900">Tiket &amp; Transportasi</h2>
+                <div class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+                    @foreach ($this->displayedCatalog['ticket'] as $tkt)
+                        <div class="flex min-w-0 flex-col justify-between rounded-xl border border-slate-200 p-4">
+                            <div class="min-w-0">
+                                <h3 class="text-sm font-bold text-slate-900">{{ $tkt['title'] }}</h3>
+                                <p class="mt-1 text-xs text-slate-500">{{ $tkt['subtitle'] }}</p>
+
+                                @if (! empty($tkt['facilities']))
+                                    <div class="mt-3 rounded-lg bg-emerald-50/70 p-2.5">
+                                        <p class="text-[11px] font-bold text-emerald-900">Fasilitas Termasuk:</p>
+                                        <ul class="mt-1.5 space-y-1 text-[11px] leading-snug text-slate-700">
+                                            @foreach ($tkt['facilities'] as $facility)
+                                                <li class="flex items-start gap-1.5">
+                                                    <span class="shrink-0 font-bold text-emerald-700">✓</span>
+                                                    <span>{{ $facility }}</span>
+                                                </li>
+                                            @endforeach
+                                        </ul>
+                                    </div>
+                                @endif
+                            </div>
+
+                            <div x-data="{ qty: {{ $pax }} }" class="mt-4 flex items-center justify-between gap-2 pt-2">
+                                <span class="whitespace-nowrap text-sm font-extrabold text-emerald-700">
+                                    Rp.{{ number_format($tkt['price'], 0, ',', '.') }}
+                                </span>
+                                <div class="flex shrink-0 items-center gap-1.5">
+                                    <select x-model.number="qty"
+                                            aria-label="Jumlah orang"
+                                            class="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-slate-800">
+                                        @for ($i = 1; $i <= 8; $i++)
+                                            <option value="{{ $i }}">{{ $i }} Org</option>
+                                        @endfor
+                                    </select>
+                                    <button type="button"
+                                            wire:click="addToCart('ticket', {{ $tkt['id'] }}, qty, '{{ $departureDate }}')"
+                                            class="whitespace-nowrap rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800">
+                                        + Keranjang
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            </section>
+
+            <section id="tentang-kami" class="rounded-2xl border border-slate-200/80 bg-white p-6">
+                <p class="text-[11px] font-bold tracking-widest text-emerald-700 uppercase">Tentang Kami</p>
+                <h2 class="mt-1 text-xl font-extrabold text-slate-900">B-Explore Banyuwangi</h2>
+                <p class="mt-2 text-sm leading-relaxed text-slate-600">
+                    B-Explore menghubungkan wisatawan dengan destinasi, paket tour, dan layanan transportasi terverifikasi di Banyuwangi melalui alur pemesanan yang transparan, aman, dan terintegrasi.
+                </p>
+                <div class="mt-4">
+                    <a href="{{ route('profile.edit') }}" title="Profil" aria-label="Profil" class="inline-flex items-center justify-center rounded-full p-1.5 text-slate-700 hover:bg-emerald-50 hover:text-emerald-700">
+                        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                            <circle cx="12" cy="7" r="4"></circle>
+                        </svg>
+                    </a>
+                </div>
+            </section>
+        </div>
+
+        <div class="space-y-6 lg:col-span-4">
+            <section class="rounded-2xl border border-emerald-900/10 bg-[#eaf6ef] p-5">
+                <p class="text-[10px] font-bold tracking-widest text-emerald-800 uppercase">Kenapa Memilih B-Explore?</p>
+                <h2 class="mt-1 text-lg font-extrabold leading-snug text-slate-900">
+                    Perjalanan wisata menjadi lebih aman dan nyaman.
+                </h2>
+                <ul class="mt-4 space-y-3 text-xs text-slate-600">
+                    <li><strong class="block text-slate-900">Pilihan paket lengkap</strong>Tiket, Paket Tour dan Transportasi</li>
+                    <li><strong class="block text-slate-900">Harga terbaik</strong>Penawaran menarik setiap saat</li>
+                    <li><strong class="block text-slate-900">Proses pemesanan mudah</strong>Hanya beberapa langkah</li>
+                    <li><strong class="block text-slate-900">Customer service</strong>Pelayanan 24 jam</li>
+                </ul>
+            </section>
+
+            @include('wisatawan::partials.cart-panel', ['cart' => $this->cart])
         </div>
     </div>
 
-    {{-- Pintu ke portal mitra. Mitra = wisatawan + hak kelola, jadi dashboard ini tetap miliknya. --}}
-    @if (auth()->user()->hasRole(\App\Models\User::ROLE_MITRA))
-        <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-6">
+    {{-- Pintu ke portal mitra --}}
+    @if (auth()->user()?->hasRole(User::ROLE_MITRA))
+        <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-6">
             <h2 class="font-semibold text-emerald-900">{{ auth()->user()->mitra->nama }}</h2>
-            <p class="text-sm text-emerald-800/80 mt-1">
+            <p class="mt-1 text-sm text-emerald-800/80">
                 Anda juga terdaftar sebagai mitra. Kelola tiket dan destinasi Anda di portal mitra.
             </p>
             <a href="{{ route('mitra.dashboard') }}"
-               class="mt-4 inline-block bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium px-5 py-2.5 rounded-lg transition"
+               class="mt-4 inline-block rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-emerald-800"
                data-test="kelola-mitra-button">
                 Kelola Mitra
             </a>
         </div>
-    @elseif (auth()->user()->role === \App\Models\User::ROLE_MITRA)
-        <div class="rounded-xl bg-amber-50 border border-amber-200 p-6 text-sm text-amber-900" data-test="mitra-nonaktif-notice">
+    @elseif (auth()->user()?->role === User::ROLE_MITRA)
+        <div class="rounded-xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900" data-test="mitra-nonaktif-notice">
             Mitra Anda sedang dinonaktifkan. Anda tetap bisa memakai akun ini sebagai wisatawan; hubungi admin untuk mengaktifkannya kembali.
         </div>
     @else
-        <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-6">
+        <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-6">
             <h2 class="font-semibold text-emerald-900">Punya usaha wisata?</h2>
-            <p class="text-sm text-emerald-800/80 mt-1">
+            <p class="mt-1 text-sm text-emerald-800/80">
                 Daftarkan usaha Anda sebagai mitra untuk menjual tiket dan paket wisata. Akun ini tetap bisa dipakai belanja seperti biasa.
             </p>
 
-            <div class="mt-4 flex flex-col sm:flex-row gap-3">
+            <div class="mt-4 flex flex-col gap-3 sm:flex-row">
                 <a href="{{ route('mitra.daftar') }}"
-                   class="bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium px-5 py-2.5 rounded-lg text-center transition"
+                   class="rounded-lg bg-emerald-700 px-5 py-2.5 text-center text-sm font-medium text-white transition hover:bg-emerald-800"
                    data-test="daftar-mitra-link">
                     Daftar Mitra
                 </a>
 
-                {{-- Punya akun mitra LAIN? Keluar dulu dari sesi ini, lalu ke /mitra/login. --}}
                 <form method="POST" action="{{ route('logout') }}">
                     @csrf
                     <input type="hidden" name="portal" value="mitra">
                     <button type="submit"
-                        class="w-full sm:w-auto bg-white hover:bg-emerald-100 text-emerald-700 border border-emerald-300 text-sm font-medium px-5 py-2.5 rounded-lg transition cursor-pointer"
+                        class="w-full cursor-pointer rounded-lg border border-emerald-300 bg-white px-5 py-2.5 text-sm font-medium text-emerald-700 transition hover:bg-emerald-100 sm:w-auto"
                         data-test="login-mitra-button">
                         Login Mitra
                     </button>
