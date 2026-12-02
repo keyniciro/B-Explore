@@ -32,10 +32,10 @@ final class PortalRoutes
             ->group($routes);
     }
 
-    /** Portal mitra: prefix /mitra, nama route mitra.* */
+    /** Portal mitra: prefix /mitra, nama route mitra.* (+ MitraContext untuk scope data) */
     public static function mitra(Closure|string $routes): void
     {
-        Route::middleware(['web', 'auth', 'verified', 'role:'.User::ROLE_MITRA, 'mitra'])
+        Route::middleware(['web', 'auth', 'verified', 'role:'.User::ROLE_MITRA, 'mitra.context'])
             ->prefix('mitra')
             ->name('mitra.')
             ->group($routes);

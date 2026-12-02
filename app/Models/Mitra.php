@@ -47,4 +47,10 @@ class Mitra extends Model
     {
         return $this->hasMany(User::class, 'tenant_id');
     }
+
+    /** @return HasMany<User, $this> */
+    public function pengguna(): HasMany
+    {
+        return $this->hasMany(User::class, 'tenant_id');
+    }
 }

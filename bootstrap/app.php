@@ -1,7 +1,7 @@
 <?php
 
-use App\Http\Middleware\EnsureUserHasRole;
-use App\Http\Middleware\SetMitraContext;
+use App\Support\Auth\EnsureUserHasRole;
+use App\Support\Tenancy\SetMitraContext;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -15,15 +15,15 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
-            'role'  => EnsureUserHasRole::class,
+            'role' => EnsureUserHasRole::class,
+            'mitra.context' => SetMitraContext::class,
             'mitra' => SetMitraContext::class,
         ]);
 
-        // Tamu dikirim ke login portal yang dituju: mitra atau login umum (wisatawan & admin).
-        $middleware->redirectGuestsTo(fn (Request $request) => match (true) {
-            $request->is('mitra/dashboard*') => route('mitra.login'),
-            default => route('login'),
-        });
+        // Tamu yang membuka halaman kelola mitra dikirim ke login mitra; selain itu ke login umum.
+        $middleware->redirectGuestsTo(fn (Request $request) => ($request->is('mitra/*') && ! $request->is('mitra/daftar') && ! $request->is('mitra/login'))
+            ? route('mitra.login')
+            : route('login'));
 
         // Pengguna yang SUDAH login lalu membuka halaman tamu (/login, /register) dikirim ke beranda rolenya.
         $middleware->redirectUsersTo(fn (Request $request) => $request->user()?->homeUrl() ?? route('home'));
