@@ -1,6 +1,7 @@
 <?php
 
 use App\Support\Auth\EnsureUserHasRole;
+use App\Support\Tenancy\SetMitraContext;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -14,30 +15,18 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
-<<<<<<< HEAD
             'role' => EnsureUserHasRole::class,
+            'mitra.context' => SetMitraContext::class,
+            'mitra' => \App\Http\Middleware\SetMitraContext::class, // dari kennzac, tidak dipakai portal mitra
         ]);
 
-        // Tamu dikirim ke login portal yang dituju: mitra, admin, atau wisatawan.
-        $middleware->redirectGuestsTo(fn (Request $request) => match (true) {
-            $request->is('mitra/dashboard*') => route('mitra.login'),
-            $request->is('admin', 'admin/*') => route('admin.login'),
-            default => route('login'),
-        });
-
-        // Tamu yang membuka dashboard mitra dikirim ke login mitra; selain itu ke login wisatawan.
-        $middleware->redirectGuestsTo(fn (Request $request) => $request->is('mitra/dashboard*')
+        // Tamu yang membuka halaman kelola mitra dikirim ke login mitra; selain itu ke login wisatawan.
+        $middleware->redirectGuestsTo(fn (Request $request) => ($request->is('mitra/*') && ! $request->is('mitra/daftar') && ! $request->is('mitra/login'))
             ? route('mitra.login')
             : route('login'));
 
         // Pengguna yang SUDAH login lalu membuka halaman tamu (/login, /register) dikirim ke beranda rolenya.
         $middleware->redirectUsersTo(fn (Request $request) => $request->user()?->homeUrl() ?? route('home'));
-=======
-        'role'  => \App\Http\Middleware\EnsureUserHasRole::class,
-        'mitra' => \App\Http\Middleware\SetMitraContext::class,
-    ]);
-        //
->>>>>>> kennzac
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
