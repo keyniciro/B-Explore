@@ -83,7 +83,7 @@
                     @if ($hasBlockingItem) disabled @endif
                     class="mt-3 w-full rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-slate-300">
                 Lanjut Pemesanan
-            </button>
+
         </div>
     @endif
 </section>
