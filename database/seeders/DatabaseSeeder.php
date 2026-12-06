@@ -52,5 +52,6 @@ class DatabaseSeeder extends Seeder
         );
 
         $this->call(MitraSeeder::class);
+        $this->call(KatalogDemoSeeder::class);
     }
 }

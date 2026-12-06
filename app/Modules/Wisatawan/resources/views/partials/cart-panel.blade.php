@@ -12,7 +12,7 @@
 
     @if ($cart->lines === [])
         <p class="mt-3 text-xs text-slate-500">
-            Keranjang masih kosong. Pilih jumlah orang lalu klik tambah pada destinasi, paket tour, atau tiket.
+            Keranjang masih kosong. Pilih jumlah orang lalu klik tambah pada paket tour atau tiket.
         </p>
     @else
         <div class="mt-4 space-y-3">
@@ -38,7 +38,7 @@
 
                     @if (! $line->available)
                         <p class="mt-1.5 text-[11px] font-semibold text-rose-600">
-                            Item sedang tidak tersedia.
+                            {{ $line->issueMessage() ?? 'Item tidak dapat dipesan.' }}
                         </p>
                     @endif
 
@@ -80,9 +80,13 @@
             @endphp
 
             <button type="button"
+                    wire:click="checkout"
+                    wire:loading.attr="disabled"
+                    wire:target="checkout"
                     @if ($hasBlockingItem) disabled @endif
                     class="mt-3 w-full rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-slate-300">
-                Lanjut Pemesanan
+                <span wire:loading.remove wire:target="checkout">Checkout</span>
+                <span wire:loading wire:target="checkout">Memproses...</span>
             </button>
         </div>
     @endif

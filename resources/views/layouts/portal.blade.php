@@ -38,6 +38,10 @@
                     @endif
                 @endif
 
+                @if (! $adalahAdmin && request()->routeIs('dashboard'))
+                    <livewire:wisatawan::cart-button />
+                @endif
+
                 <a href="{{ route('profile.edit') }}"
                     title="Profil"
                     aria-label="Profil"

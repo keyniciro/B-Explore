@@ -2,6 +2,9 @@
     <div class="me-10 w-full pb-4 md:w-[220px]">
         <flux:navlist aria-label="{{ __('Settings') }}">
             <flux:navlist.item :href="route('profile.edit')" wire:navigate>{{ __('Profile') }}</flux:navlist.item>
+            @if (auth()->user()?->hasRole(\App\Models\User::ROLE_WISATAWAN))
+                <flux:navlist.item :href="route('pesanan.riwayat')" wire:navigate>Riwayat Pesanan</flux:navlist.item>
+            @endif
             <flux:navlist.item :href="route('security.edit')" wire:navigate>{{ __('Security') }}</flux:navlist.item>
             <flux:navlist.item :href="route('appearance.edit')" wire:navigate>{{ __('Appearance') }}</flux:navlist.item>
         </flux:navlist>

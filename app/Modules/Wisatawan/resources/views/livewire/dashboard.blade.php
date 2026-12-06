@@ -2,6 +2,7 @@
 
 use App\Models\User;
 use App\Modules\Wisatawan\Data\TouristCartView;
+use App\Modules\Wisatawan\Services\CheckoutService;
 use App\Modules\Wisatawan\Services\TouristCartService;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
@@ -15,10 +16,10 @@ new #[Layout('layouts::portal'), Title('Dashboard')] class extends Component {
     public string $searchType = 'package';
 
     #[Url]
-    public string $destination = 'Kali Sawah';
+    public string $destination = '';
 
     #[Url]
-    public string $departureDate = '2026-10-20';
+    public string $departureDate = '';
 
     #[Url]
     public int $pax = 2;
@@ -26,6 +27,20 @@ new #[Layout('layouts::portal'), Title('Dashboard')] class extends Component {
     public bool $showAllDestinations = false;
 
     public bool $hasSearched = false;
+
+    public ?string $cartNotice = null;
+
+    public ?string $cartError = null;
+
+    public function mount(): void
+    {
+        // Tanggal wajib Y-m-d dan tidak boleh lampau; selain itu default besok.
+        if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $this->departureDate) || $this->departureDate < now()->toDateString()) {
+            $this->departureDate = now()->addDay()->toDateString();
+        }
+
+        $this->pax = max(1, min($this->pax, 8));
+    }
 
     public function search(): void
     {
@@ -37,35 +52,98 @@ new #[Layout('layouts::portal'), Title('Dashboard')] class extends Component {
         $this->hasSearched = false;
     }
 
-    public function addToCart(string $itemType, int $itemId, int $quantity, ?string $departureDate = null): void
+    /** Dari kartu destinasi: tampilkan tiket & paket destinasi tersebut. */
+    public function lihatTiket(int $destinasiId): void
     {
-        app(TouristCartService::class)->add(
-            request(),
-            $itemType,
-            $itemId,
-            max(1, min($quantity, 20)),
-            $departureDate ?: $this->departureDate
-        );
+        foreach ($this->catalog['destination'] as $dest) {
+            if ($dest['id'] === $destinasiId) {
+                $this->destination = $dest['title'];
+                $this->hasSearched = true;
+                break;
+            }
+        }
+    }
 
-        unset($this->cart);
+    public function addToCart(string $itemType, int $itemId, int $quantity): void
+    {
+        $this->resetCartMessages();
+
+        try {
+            app(TouristCartService::class)->add(
+                $this->me(),
+                $itemType,
+                $itemId,
+                max(1, min($quantity, 20)),
+                $this->departureDate, // dibaca dari state server, bukan dari argumen browser
+            );
+            $this->cartNotice = 'Item ditambahkan ke keranjang.';
+        } catch (\InvalidArgumentException $e) {
+            $this->cartError = $e->getMessage();
+        }
+
+        $this->refreshCart();
     }
 
     public function updateCartQty(string $lineKey, int $quantity): void
     {
-        app(TouristCartService::class)->setQuantity(request(), $lineKey, $quantity);
-        unset($this->cart);
+        $this->resetCartMessages();
+        app(TouristCartService::class)->setQuantity($this->me(), $lineKey, $quantity);
+        $this->refreshCart();
     }
 
     public function removeCartItem(string $lineKey): void
     {
-        app(TouristCartService::class)->remove(request(), $lineKey);
-        unset($this->cart);
+        $this->resetCartMessages();
+        app(TouristCartService::class)->remove($this->me(), $lineKey);
+        $this->refreshCart();
     }
 
     public function clearCart(): void
     {
-        app(TouristCartService::class)->clear(request());
+        $this->resetCartMessages();
+        app(TouristCartService::class)->clear($this->me());
+        $this->refreshCart();
+    }
+
+    /** Checkout: keranjang -> pesanan (langsung dibayar), lalu kembali ke dashboard. */
+    public function checkout(): void
+    {
+        $this->resetCartMessages();
+
+        try {
+            $pesanan = app(CheckoutService::class)->checkout($this->me());
+        } catch (\InvalidArgumentException $e) {
+            $this->cartError = $e->getMessage();
+            $this->refreshCart();
+
+            return;
+        }
+
+        session()->flash(
+            'status',
+            "Kumpulan tiket / paket telah dipesan (No. {$pesanan->nomor_pesanan}). Terima kasih! Riwayatnya ada di Profil > Riwayat Pesanan."
+        );
+
+        $this->dispatch('cart-updated');
+        $this->redirect(route('dashboard'), navigate: true);
+    }
+
+    private function me(): User
+    {
+        return Auth::user();
+    }
+
+    private function resetCartMessages(): void
+    {
+        $this->cartNotice = null;
+        $this->cartError = null;
+    }
+
+    /** Segarkan panel keranjang + badge di navbar. */
+    private function refreshCart(): void
+    {
         unset($this->cart);
+        $this->dispatch('cart-updated');
     }
 
     /** @return array<string, list<array<string, mixed>>> */
@@ -121,7 +199,7 @@ new #[Layout('layouts::portal'), Title('Dashboard')] class extends Component {
     #[Computed]
     public function cart(): TouristCartView
     {
-        return app(TouristCartService::class)->view(request());
+        return app(TouristCartService::class)->view($this->me());
     }
 }; ?>
 
@@ -135,20 +213,14 @@ new #[Layout('layouts::portal'), Title('Dashboard')] class extends Component {
             <a href="#destinasi" class="hover:text-emerald-700">Destinasi</a>
             <a href="#tentang-kami" class="hover:text-emerald-700">Tentang kami</a>
         </nav>
-
-        <a href="#keranjang"
-           class="inline-flex items-center gap-2 rounded-full border border-emerald-700/25 bg-emerald-50 px-3.5 py-1.5 text-xs font-bold text-emerald-800 transition hover:bg-emerald-100">
-            <svg class="h-4 w-4 text-emerald-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="9" cy="21" r="1"></circle>
-                <circle cx="20" cy="21" r="1"></circle>
-                <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
-            </svg>
-            <span>Keranjang</span>
-            <span class="rounded-full bg-emerald-700 px-2 py-0.5 text-[11px] text-white">
-                {{ $this->cart->totalQuantity }}
-            </span>
-        </a>
     </div>
+
+    {{-- Pesan hasil aksi keranjang --}}
+    @if ($cartNotice || $cartError)
+        <div class="rounded-lg border px-4 py-3 text-sm {{ $cartError ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700' }}">
+            {{ $cartError ?? $cartNotice }}
+        </div>
+    @endif
 
     {{-- Hero Section --}}
     <section class="relative pb-10">
@@ -187,9 +259,10 @@ new #[Layout('layouts::portal'), Title('Dashboard')] class extends Component {
                     <div>
                         <label class="block text-xs font-semibold text-slate-600">Tujuan Destinasi</label>
                         <select wire:model="destination" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-800">
-                            <option value="Kali Sawah">Kali Sawah</option>
-                            <option value="Djawatan">Djawatan</option>
-                            <option value="Kawah Ijen">Kawah Ijen</option>
+                            <option value="">Semua destinasi</option>
+                            @foreach ($this->catalog['destination'] as $opt)
+                                <option value="{{ $opt['title'] }}">{{ $opt['title'] }}</option>
+                            @endforeach
                         </select>
                     </div>
 
@@ -235,36 +308,30 @@ new #[Layout('layouts::portal'), Title('Dashboard')] class extends Component {
                 </div>
 
                 <div class="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-3">
-                    @foreach ($this->displayedCatalog['destination'] as $dest)
+                    @foreach (collect($this->displayedCatalog['destination'])->take($showAllDestinations ? 100 : 3) as $dest)
                         <article class="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-sm">
                             <img src="{{ $dest['image'] }}" alt="{{ $dest['title'] }}" class="h-36 w-full object-cover">
                             <div class="p-3.5">
                                 <h3 class="text-sm font-bold text-slate-900">{{ $dest['title'] }}</h3>
                                 <p class="mt-0.5 text-[11px] text-slate-500">{{ $dest['subtitle'] }}</p>
 
-                                <div x-data="{ qty: {{ $pax }} }" class="mt-3 flex items-center justify-between gap-1.5">
+                                <div class="mt-3 flex items-center justify-between gap-1.5">
                                     <div>
-                                        <p class="text-[10px] text-slate-400">Mulai dari</p>
-                                        <p class="text-xs font-extrabold text-emerald-700">
-                                            Rp.{{ number_format($dest['price'], 0, ',', '.') }}
-                                        </p>
+                                        @if ($dest['price'] > 0)
+                                            <p class="text-[10px] text-slate-400">Tiket mulai dari</p>
+                                            <p class="text-xs font-extrabold text-emerald-700">
+                                                Rp.{{ number_format($dest['price'], 0, ',', '.') }}
+                                            </p>
+                                        @else
+                                            <p class="text-[11px] text-slate-400">Belum ada tiket</p>
+                                        @endif
                                     </div>
 
-                                    <div class="flex items-center gap-1">
-                                        <select x-model.number="qty"
-                                                aria-label="Jumlah orang"
-                                                class="rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-[11px] font-semibold text-slate-800">
-                                            @for ($i = 1; $i <= 8; $i++)
-                                                <option value="{{ $i }}">{{ $i }}x</option>
-                                            @endfor
-                                        </select>
-                                        <button type="button"
-                                                wire:click="addToCart('destination', {{ $dest['id'] }}, qty, '{{ $departureDate }}')"
-                                                class="flex h-7 w-7 items-center justify-center rounded-full border border-emerald-700 text-xs font-bold text-emerald-700 transition hover:bg-emerald-700 hover:text-white"
-                                                title="Tambah ke Keranjang">
-                                            +
-                                        </button>
-                                    </div>
+                                    <a href="#tiket"
+                                       wire:click="lihatTiket({{ $dest['id'] }})"
+                                       class="rounded-lg border border-emerald-700 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 transition hover:bg-emerald-700 hover:text-white">
+                                        Lihat tiket
+                                    </a>
                                 </div>
                             </div>
                         </article>
@@ -309,7 +376,7 @@ new #[Layout('layouts::portal'), Title('Dashboard')] class extends Component {
                                         @endfor
                                     </select>
                                     <button type="button"
-                                            wire:click="addToCart('package', {{ $pkg['id'] }}, qty, '{{ $departureDate }}')"
+                                            wire:click="addToCart('package', {{ $pkg['id'] }}, qty)"
                                             class="whitespace-nowrap rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800">
                                         + Keranjang
                                     </button>
@@ -357,7 +424,7 @@ new #[Layout('layouts::portal'), Title('Dashboard')] class extends Component {
                                         @endfor
                                     </select>
                                     <button type="button"
-                                            wire:click="addToCart('ticket', {{ $tkt['id'] }}, qty, '{{ $departureDate }}')"
+                                            wire:click="addToCart('ticket', {{ $tkt['id'] }}, qty)"
                                             class="whitespace-nowrap rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800">
                                         + Keranjang
                                     </button>

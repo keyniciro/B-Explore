@@ -2,178 +2,169 @@
 
 namespace App\Modules\Wisatawan\Services;
 
+use App\Models\Destinasi;
+use App\Models\JadwalPaket;
+use App\Models\JenisTiket;
+use App\Models\KeranjangItem;
+use App\Models\Mitra;
+use App\Models\PaketWisata;
+use App\Models\User;
 use App\Modules\Wisatawan\Data\TouristCartLine;
 use App\Modules\Wisatawan\Data\TouristCartView;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use InvalidArgumentException;
 
 /**
- * Layanan CRUD dan revalidasi keranjang wisata (destinasi, paket tour, tiket).
- * Mengadaptasi pola modul praktikum: menyimpan identitas + snapshot sementara
- * dengan TTL eksplisit, lalu selalu merevalidasi harga & ketersediaan dari DB/katalog.
+ * Keranjang wisata per pengguna (tabel keranjang_item): hanya tiket dan paket.
+ * Harga, ketersediaan, tanggal, dan kuota SELALU direvalidasi dari database
+ * setiap kali keranjang dibaca; snapshot di baris keranjang hanya untuk deteksi
+ * perubahan harga dan fallback nama.
  */
 class TouristCartService
 {
-    private const TTL_MINUTES = 120;
-
     private const MAX_QTY = 20;
 
-    public function cartKey(Request $request): string
-    {
-        $sessionId = $request->hasSession() ? $request->session()->getId() : '';
-        if ($sessionId === '') {
-            $sessionId = sha1((string) ($request->user()?->id ?? $request->ip() ?? 'guest'));
-        }
+    /** Kunci jenis item di UI -> nilai kolom jenis_produk. */
+    private const JENIS = [
+        'ticket' => KeranjangItem::JENIS_TIKET,
+        'package' => KeranjangItem::JENIS_PAKET,
+    ];
 
-        return 'bexplore:wisatawan:cart:' . $sessionId;
+    /** Jumlah item (untuk badge navbar). */
+    public function count(User $user): int
+    {
+        return (int) KeranjangItem::where('pengguna_id', $user->id)->sum('jumlah');
     }
 
     /**
-     * CREATE / MERGE: menambah item wisata ke keranjang dan menggabungkan baris
-     * jika jenis, item, tanggal keberangkatan, serta catatannya identik.
+     * CREATE / MERGE: produk + tanggal yang sama digabung jadi satu baris.
+     *
+     * @throws InvalidArgumentException bila item tidak boleh dipesan (pesan siap tampil)
      */
-    public function add(
-        Request $request,
-        string $itemType,
-        int $itemId,
-        int $quantity = 1,
-        ?string $departureDate = null,
-        ?string $note = null
-    ): void {
-        if (! in_array($itemType, ['ticket', 'package', 'destination'], true)) {
-            throw new InvalidArgumentException('Jenis item wisata tidak valid.');
-        }
-
+    public function add(User $user, string $itemType, int $itemId, int $quantity = 1, ?string $departureDate = null): void
+    {
+        $jenis = self::JENIS[$itemType] ?? throw new InvalidArgumentException('Jenis item tidak valid.');
         $quantity = max(1, min($quantity, self::MAX_QTY));
-        $item = $this->resolveCatalogItem($itemType, $itemId);
+        $tanggal = $this->normalizeDate($departureDate);
 
-        if (! $item || ! $item['available']) {
-            throw new InvalidArgumentException('Item wisata tidak tersedia atau kuota habis.');
+        $product = $jenis === KeranjangItem::JENIS_TIKET
+            ? JenisTiket::with('mitra')->find($itemId)
+            : PaketWisata::with('mitra')->find($itemId);
+
+        $existing = KeranjangItem::where([
+            'pengguna_id' => $user->id,
+            'jenis_produk' => $jenis,
+            'produk_id' => $itemId,
+            'tanggal' => $tanggal,
+        ])->first();
+
+        $newQty = min(($existing?->jumlah ?? 0) + $quantity, self::MAX_QTY);
+
+        $issues = $this->evaluate($user, $product, $jenis, $tanggal, $newQty)['issues'];
+        if ($issues !== []) {
+            throw new InvalidArgumentException(TouristCartLine::message($issues[0]) ?? 'Item tidak dapat ditambahkan.');
         }
 
-        $date = $departureDate ?: now()->addDays(1)->toDateString();
-        $cleanNote = $note !== null ? mb_substr(trim(strip_tags($note)), 0, 200) : null;
-        if ($cleanNote === '') {
-            $cleanNote = null;
-        }
-
-        $lineKey = substr(hash('sha256', $itemType . '|' . $itemId . '|' . $date . '|' . ($cleanNote ?? '')), 0, 24);
-        $items = $this->loadRawItems($request);
-        $existingQty = isset($items[$lineKey]) ? (int) ($items[$lineKey]['quantity'] ?? 0) : 0;
-
-        $items[$lineKey] = [
-            'line_key' => $lineKey,
-            'item_type' => $itemType,
-            'item_id' => $itemId,
-            'quantity' => min($existingQty + $quantity, self::MAX_QTY),
-            'departure_date' => $date,
-            'note' => $cleanNote,
-            'price_at_add' => $item['price'],
-            'title_at_add' => $item['title'],
-            'subtitle_at_add' => $item['subtitle'],
-        ];
-
-        $this->persistRawItems($request, $items);
+        KeranjangItem::updateOrCreate(
+            [
+                'pengguna_id' => $user->id,
+                'jenis_produk' => $jenis,
+                'produk_id' => $itemId,
+                'tanggal' => $tanggal,
+            ],
+            [
+                'jumlah' => $newQty,
+                'harga_saat_ditambah' => (int) $product->harga,
+                'nama_saat_ditambah' => mb_substr((string) $product->nama, 0, 150),
+            ],
+        );
     }
 
-    /**
-     * UPDATE: mengubah jumlah item per baris; jika <= 0 maka baris dihapus.
-     */
-    public function setQuantity(Request $request, string $lineKey, int $quantity): void
+    /** UPDATE: ubah jumlah per baris; jika <= 0 baris dihapus. */
+    public function setQuantity(User $user, string $lineKey, int $quantity): void
     {
-        $items = $this->loadRawItems($request);
-        if (! isset($items[$lineKey])) {
+        $row = KeranjangItem::where('pengguna_id', $user->id)->whereKey((int) $lineKey)->first();
+        if ($row === null) {
             return;
         }
 
         if ($quantity <= 0) {
-            unset($items[$lineKey]);
-        } else {
-            $items[$lineKey]['quantity'] = min($quantity, self::MAX_QTY);
-        }
+            $row->delete();
 
-        $this->persistRawItems($request, $items);
-    }
-
-    /**
-     * DELETE (1 item): menghapus baris keranjang berdasarkan lineKey.
-     */
-    public function remove(Request $request, string $lineKey): void
-    {
-        $items = $this->loadRawItems($request);
-        if (! isset($items[$lineKey])) {
             return;
         }
 
-        unset($items[$lineKey]);
-        $this->persistRawItems($request, $items);
+        $row->update(['jumlah' => min($quantity, self::MAX_QTY)]);
     }
 
-    /**
-     * DELETE (all): mengosongkan seluruh isi keranjang untuk sesi aktif.
-     */
-    public function clear(Request $request): void
+    /** DELETE (1 baris). */
+    public function remove(User $user, string $lineKey): void
     {
-        Cache::forget($this->cartKey($request));
+        KeranjangItem::where('pengguna_id', $user->id)->whereKey((int) $lineKey)->delete();
     }
 
-    /**
-     * READ + REVALIDASI: menyusun TouristCartView dengan harga & status terbaru.
-     */
-    public function view(Request $request): TouristCartView
+    /** DELETE (semua). */
+    public function clear(User $user): void
     {
-        $items = $this->loadRawItems($request);
-        if ($items === []) {
+        KeranjangItem::where('pengguna_id', $user->id)->delete();
+    }
+
+    /** READ + REVALIDASI: harga & status terbaru dari database. */
+    public function view(User $user): TouristCartView
+    {
+        $rows = KeranjangItem::where('pengguna_id', $user->id)->orderBy('id')->get();
+        if ($rows->isEmpty()) {
             return new TouristCartView([], 0, 0, false);
         }
+
+        $tiket = JenisTiket::with(['mitra', 'destinasi'])
+            ->whereIn('id', $rows->where('jenis_produk', KeranjangItem::JENIS_TIKET)->pluck('produk_id'))
+            ->get()->keyBy('id');
+
+        $paket = PaketWisata::with(['mitra', 'destinasi'])
+            ->whereIn('id', $rows->where('jenis_produk', KeranjangItem::JENIS_PAKET)->pluck('produk_id'))
+            ->get()->keyBy('id');
 
         $lines = [];
         $subtotal = 0;
         $totalQty = 0;
         $hasBlocking = false;
 
-        foreach ($items as $item) {
-            $type = (string) ($item['item_type'] ?? 'destination');
-            $id = (int) ($item['item_id'] ?? 0);
-            $qty = max(1, min((int) ($item['quantity'] ?? 1), self::MAX_QTY));
-            $priceAtAdd = (int) ($item['price_at_add'] ?? 0);
+        foreach ($rows as $row) {
+            $isTiket = $row->jenis_produk === KeranjangItem::JENIS_TIKET;
+            $product = $isTiket ? $tiket->get($row->produk_id) : $paket->get($row->produk_id);
+            $tanggal = $row->tanggal->toDateString();
 
-            $current = $this->resolveCatalogItem($type, $id);
-            $issues = [];
-            $available = true;
+            $result = $this->evaluate($user, $product, $row->jenis_produk, $tanggal, $row->jumlah);
+            $issues = $result['issues'];
+            $available = $issues === [];
 
-            if (! $current || ! $current['available']) {
-                $available = false;
-                $issues[] = 'unavailable';
-                $hasBlocking = true;
+            $unitPrice = $product !== null ? (int) $product->harga : $row->harga_saat_ditambah;
+            if ($product !== null && $row->harga_saat_ditambah > 0 && $row->harga_saat_ditambah !== $unitPrice) {
+                $issues[] = 'price_changed'; // tidak memblokir: harga terbaru dipakai
             }
 
-            $unitPrice = $current ? $current['price'] : $priceAtAdd;
-            if ($current && $priceAtAdd > 0 && $priceAtAdd !== $unitPrice) {
-                $issues[] = 'price_changed';
-            }
-
-            $lineTotal = $available ? ($unitPrice * $qty) : 0;
+            $lineTotal = $available ? $unitPrice * $row->jumlah : 0;
             $subtotal += $lineTotal;
-            $totalQty += $qty;
+            $totalQty += $row->jumlah;
+            $hasBlocking = $hasBlocking || ! $available;
 
             $lines[] = new TouristCartLine(
-                lineKey: (string) $item['line_key'],
-                itemType: $type,
-                itemId: $id,
-                title: $current['title'] ?? (string) ($item['title_at_add'] ?? 'Item Wisata'),
-                subtitle: $current['subtitle'] ?? (string) ($item['subtitle_at_add'] ?? 'Banyuwangi'),
-                departureDate: (string) ($item['departure_date'] ?? now()->addDays(1)->toDateString()),
-                quantity: $qty,
+                lineKey: (string) $row->id,
+                itemType: $isTiket ? 'ticket' : 'package',
+                itemId: $row->produk_id,
+                title: $product?->nama ?? $row->nama_saat_ditambah,
+                subtitle: $this->subtitleFor($product),
+                departureDate: $tanggal,
+                quantity: $row->jumlah,
                 unitPrice: $unitPrice,
-                priceAtAdd: $priceAtAdd,
+                priceAtAdd: $row->harga_saat_ditambah,
                 lineTotal: $lineTotal,
                 available: $available,
                 issues: $issues,
-                note: isset($item['note']) ? (string) $item['note'] : null,
+                note: null,
+                tenantId: (int) ($product?->tenant_id ?? 0),
+                jadwalPaketId: $result['jadwalId'],
             );
         }
 
@@ -181,157 +172,146 @@ class TouristCartService
     }
 
     /**
-     * @return array<string, array<string, mixed>>
-     */
-    private function loadRawItems(Request $request): array
-    {
-        $cached = Cache::get($this->cartKey($request), ['items' => []]);
-        if (! is_array($cached) || ! isset($cached['items']) || ! is_array($cached['items'])) {
-            return [];
-        }
-
-        $items = [];
-        foreach ($cached['items'] as $row) {
-            if (is_array($row) && isset($row['line_key'])) {
-                $items[(string) $row['line_key']] = $row;
-            }
-        }
-
-        return $items;
-    }
-
-    /**
-     * @param  array<string, array<string, mixed>>  $items
-     */
-    private function persistRawItems(Request $request, array $items): void
-    {
-        $key = $this->cartKey($request);
-        if ($items === []) {
-            Cache::forget($key);
-            return;
-        }
-
-        Cache::put($key, ['items' => array_values($items)], now()->addMinutes(self::TTL_MINUTES));
-    }
-
-    /**
-     * @return array{title: string, subtitle: string, price: int, available: bool}|null
-     */
-    private function resolveCatalogItem(string $itemType, int $itemId): ?array
-    {
-        $catalog = $this->catalogItems();
-        foreach ($catalog[$itemType] ?? [] as $row) {
-            if ((int) $row['id'] === $itemId) {
-                return [
-                    'title' => (string) $row['title'],
-                    'subtitle' => (string) $row['subtitle'],
-                    'price' => (int) $row['price'],
-                    'available' => (bool) $row['available'],
-                ];
-            }
-        }
-
-        if (Schema::hasTable('katalogs')) {
-            $dbRow = DB::table('katalogs')->where('id', $itemId)->first();
-            if ($dbRow) {
-                return [
-                    'title' => (string) ($dbRow->nama ?? $dbRow->name ?? 'Item Wisata'),
-                    'subtitle' => (string) ($dbRow->lokasi ?? $dbRow->location ?? 'Banyuwangi'),
-                    'price' => max(0, (int) ($dbRow->harga ?? $dbRow->price ?? 150000)),
-                    'available' => isset($dbRow->is_available) ? (bool) $dbRow->is_available : true,
-                ];
-            }
-        }
-
-        return null;
-    }
-
-    /**
+     * Katalog untuk dashboard (bentuk array sama seperti versi dummy lama):
+     * hanya item aktif milik mitra yang berstatus aktif.
+     *
      * @return array<string, list<array<string, mixed>>>
      */
     public function catalogItems(): array
     {
+        $mitraAktif = fn ($q) => $q->where('status', Mitra::STATUS_AKTIF);
+        $placeholder = asset('images/bg.jpg');
+
+        $tiket = JenisTiket::aktif()->whereHas('mitra', $mitraAktif)
+            ->with(['mitra', 'destinasi'])->orderBy('nama')->get();
+
+        $paket = PaketWisata::aktif()->whereHas('mitra', $mitraAktif)
+            ->with(['mitra', 'destinasi'])->orderBy('nama')->get();
+
+        $destinasi = Destinasi::aktif()
+            ->with([
+                'gambar',
+                'tiket' => fn ($q) => $q->aktif()->whereHas('mitra', $mitraAktif),
+            ])
+            ->orderBy('nama')->get();
+
         return [
-            'destination' => [
-                [
-                    'id' => 1,
-                    'title' => 'Djawatan',
-                    'subtitle' => 'Benculuk, Banyuwangi',
-                    'price' => 150000,
-                    'available' => true,
-                    'image' => 'https://images.unsplash.com/photo-1511497584788-876760111969?auto=format&fit=crop&w=800&q=80',
-                ],
-                [
-                    'id' => 2,
-                    'title' => 'Kawah Ijen',
-                    'subtitle' => 'Licin, Banyuwangi',
-                    'price' => 350000,
-                    'available' => true,
-                    'image' => 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=800&q=80',
-                ],
-                [
-                    'id' => 3,
-                    'title' => 'Kali Sawah Adventure',
-                    'subtitle' => 'Benculuk, Banyuwangi',
-                    'price' => 150000,
-                    'available' => true,
-                    'image' => 'https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=800&q=80',
-                ],
-            ],
-            'package' => [
-                [
-                    'id' => 101,
-                    'title' => 'Paket Tour Kawah Ijen & Djawatan',
-                    'subtitle' => 'Licin & Benculuk · Pemandu + Transport',
-                    'price' => 550000,
-                    'available' => true,
-                    'facilities' => [
-                        'Transportasi antar-jemput (PP) area Banyuwangi',
-                        'Tiket masuk Taman Wisata Alam Kawah Ijen & De Djawatan',
-                        'Pemandu lokal berlisensi & masker gas respirator',
-                        'Headlamp, air mineral, dan dokumentasi foto',
-                    ],
-                ],
-                [
-                    'id' => 102,
-                    'title' => 'Paket Tour Kali Sawah & Wisata Alam',
-                    'subtitle' => 'Benculuk · Paket Harian Banyuwangi',
-                    'price' => 320000,
-                    'available' => true,
-                    'facilities' => [
-                        'Mobil ber-AC + BBM & driver lokal',
-                        'Tiket masuk Kali Sawah Adventure & wahana sungai',
-                        '1x makan siang khas Banyuwangi & air mineral',
-                        'Asuransi perjalanan wisata dasar',
-                    ],
-                ],
-            ],
-            'ticket' => [
-                [
-                    'id' => 201,
-                    'title' => 'Tiket Transportasi Shuttle Banyuwangi–Ijen',
-                    'subtitle' => 'PP · Kursi Terkonfirmasi',
-                    'price' => 120000,
-                    'available' => true,
-                    'facilities' => [
-                        'Armada Toyota HiAce ber-AC & kursi reclining',
-                        'Bagasi kabin & koper per penumpang',
-                        'Penjemputan langsung di stasiun/hotel area kota',
-                    ],
-                ],
-                [
-                    'id' => 202,
-                    'title' => 'Tiket Masuk & Shuttle Destinasi Banyuwangi',
-                    'subtitle' => 'E-Ticket Resmi Wisatawan',
-                    'price' => 85000,
-                    'available' => true,
-                    'facilities' => [
-                        'E-Ticket masuk resmi destinasi terverifikasi',
-                        'Shuttle antar-jemput titik kumpul Banyuwangi',
-                        'Bantuan layanan pelanggan selama jadwal kunjungan',
-                    ],
-                ],
-            ],
+            'destination' => $destinasi->map(fn (Destinasi $d): array => [
+                'id' => $d->id,
+                'title' => $d->nama,
+                'subtitle' => (string) ($d->alamat ?: 'Banyuwangi'),
+                'price' => (int) ($d->tiket->min('harga') ?? 0),
+                'available' => true,
+                'image' => $d->sampulUrl() ?? $placeholder,
+            ])->all(),
+
+            'package' => $paket->map(fn (PaketWisata $p): array => [
+                'id' => $p->id,
+                'title' => $p->nama,
+                'subtitle' => $this->subtitleFor($p),
+                'price' => (int) $p->harga,
+                'available' => true,
+                'facilities' => $p->fasilitas(),
+            ])->all(),
+
+            'ticket' => $tiket->map(fn (JenisTiket $t): array => [
+                'id' => $t->id,
+                'title' => $t->nama,
+                'subtitle' => $this->subtitleFor($t),
+                'price' => (int) $t->harga,
+                'available' => true,
+                'facilities' => $t->fasilitas(),
+            ])->all(),
         ];
+    }
+
+    /**
+     * Aturan tunggal "boleh dipesan atau tidak" (dipakai add() dan view()).
+     *
+     * @return array{issues: list<string>, jadwalId: int|null}
+     */
+    private function evaluate(User $user, JenisTiket|PaketWisata|null $product, string $jenis, string $tanggal, int $qty): array
+    {
+        $ok = ['issues' => [], 'jadwalId' => null];
+
+        if ($product === null || $product->status !== 'aktif' || $product->mitra?->status !== Mitra::STATUS_AKTIF) {
+            return ['issues' => ['unavailable'], 'jadwalId' => null];
+        }
+
+        // Seperti Shopee: penjual tidak boleh membeli produknya sendiri.
+        if ($user->tenant_id !== null && (int) $user->tenant_id === (int) $product->tenant_id) {
+            return ['issues' => ['own_product'], 'jadwalId' => null];
+        }
+
+        if ($tanggal < now()->toDateString()) {
+            return ['issues' => ['date_invalid'], 'jadwalId' => null];
+        }
+
+        if ($product instanceof JenisTiket) {
+            if (! $product->berlakuPada($tanggal)) {
+                return ['issues' => ['date_invalid'], 'jadwalId' => null];
+            }
+
+            if ($product->kuota_harian !== null && $qty > $product->kuota_harian - $this->ticketSold($product->id, $tanggal)) {
+                return ['issues' => ['quota'], 'jadwalId' => null];
+            }
+
+            return $ok;
+        }
+
+        // Paket
+        $min = max(1, (int) $product->min_peserta);
+        if ($qty < $min || ($product->maks_peserta !== null && $qty > $product->maks_peserta)) {
+            return ['issues' => ['participants'], 'jadwalId' => null];
+        }
+
+        // Paket yang belum punya jadwal sama sekali tidak dibatasi kuota.
+        if (! JadwalPaket::where('paket_id', $product->id)->exists()) {
+            return $ok;
+        }
+
+        $jadwal = JadwalPaket::where('paket_id', $product->id)->where('tanggal_berangkat', $tanggal)->first();
+        if ($jadwal === null || $jadwal->status !== JadwalPaket::STATUS_DIBUKA || $jadwal->sisaKuota() < $qty) {
+            return ['issues' => ['quota'], 'jadwalId' => null];
+        }
+
+        return ['issues' => [], 'jadwalId' => $jadwal->id];
+    }
+
+    /** Jumlah tiket yang sudah terjual (pesanan aktif) untuk satu tanggal kunjungan. */
+    private function ticketSold(int $ticketId, string $tanggal): int
+    {
+        return (int) DB::table('item_pesanan')
+            ->join('pesanan_mitra', 'pesanan_mitra.id', '=', 'item_pesanan.pesanan_mitra_id')
+            ->join('pesanan', 'pesanan.id', '=', 'pesanan_mitra.pesanan_id')
+            ->where('item_pesanan.jenis_tiket_id', $ticketId)
+            ->where('item_pesanan.tanggal_kunjungan', $tanggal)
+            ->whereNotIn('pesanan.status', ['dibatalkan', 'kedaluwarsa'])
+            ->sum('item_pesanan.jumlah');
+    }
+
+    private function subtitleFor(JenisTiket|PaketWisata|null $product): string
+    {
+        if ($product === null) {
+            return 'Banyuwangi';
+        }
+
+        $lokasi = $product instanceof JenisTiket
+            ? (string) ($product->destinasi?->nama ?? '')
+            : $product->destinasi->pluck('nama')->join(' & ');
+
+        return implode(' · ', array_filter([$lokasi, (string) ($product->mitra?->nama ?? '')]));
+    }
+
+    /** Tanggal wajib Y-m-d yang valid; kosong = besok. */
+    private function normalizeDate(?string $value): string
+    {
+        $value = $value ?: now()->addDay()->toDateString();
+
+        if (! preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $value, $m) || ! checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
+            throw new InvalidArgumentException((string) TouristCartLine::message('date_invalid'));
+        }
+
+        return $value;
     }
 }
