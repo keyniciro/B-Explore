@@ -24,8 +24,8 @@ new class extends Component {
 
     @if ($status === Mitra::STATUS_AKTIF)
         <a href="{{ route('mitra.dashboard') }}"
-           class="text-sm font-medium text-emerald-700 hover:underline"
-           data-test="kelola-mitra-link">
+        class="rounded-full px-3 py-1 text-sm font-medium text-emerald-700 transition hover:bg-emerald-50"
+        data-test="kelola-mitra-link">
             Kelola Mitra
         </a>
     @elseif ($status === Mitra::STATUS_PENDING)

@@ -213,7 +213,7 @@ new #[Layout('layouts::portal'), Title('Dashboard')] class extends Component {
                 <a href="{{ $this->tautan($key) }}" wire:navigate
                 class="border-b-2 pb-1 {{ $tab === $key ? 'border-emerald-700 font-semibold text-emerald-700' : 'border-transparent hover:text-emerald-700' }}">{{ $label }}</a>
             @endforeach
-            <a href="{{ route('dashboard') }}#tentang-kami" class="border-b-2 border-transparent pb-1 hover:text-emerald-700">Tentang kami</a>
+            <a href="{{ route('tentang-kami') }}" wire:navigate class="border-b-2 border-transparent pb-1 hover:text-emerald-700">Tentang kami</a>
         </nav>
     </div>
 
@@ -488,6 +488,7 @@ new #[Layout('layouts::portal'), Title('Dashboard')] class extends Component {
                 <p class="mt-2 text-sm leading-relaxed text-slate-600">
                     B-Explore menghubungkan wisatawan dengan destinasi, paket tour, dan layanan transportasi terverifikasi di Banyuwangi melalui alur pemesanan yang transparan, aman, dan terintegrasi.
                 </p>
+                <a href="{{ route('tentang-kami') }}" class="mt-3 inline-block text-xs font-bold text-emerald-700 hover:underline">Selengkapnya tentang kami →</a>
                 <div class="mt-4">
                     <a href="{{ route('profile.edit') }}" title="Profil" aria-label="Profil" class="inline-flex items-center justify-center rounded-full p-1.5 text-slate-700 hover:bg-emerald-50 hover:text-emerald-700">
                         <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

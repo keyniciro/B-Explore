@@ -33,18 +33,22 @@
                     <a href="{{ route('admin.dashboard') }}" class="text-sm text-gray-600 hover:text-emerald-700">Dashboard</a>
                     <a href="{{ route('admin.verifikasi-mitra') }}" class="text-sm font-medium text-emerald-700 hover:underline" data-test="verifikasi-mitra-link">Verifikasi Mitra</a>
                 @else
-                    <a href="{{ route('dashboard') }}" class="text-sm text-gray-600 hover:text-emerald-700">Dashboard</a>
-
+                    <a href="{{ route('dashboard') }}"
+                    @if (request()->routeIs('dashboard')) aria-current="page" @endif
+                    class="rounded-full px-3 py-1 text-sm transition {{ request()->routeIs('dashboard') ? 'bg-emerald-700 font-semibold text-white shadow-sm hover:bg-emerald-800' : 'text-gray-600 hover:bg-emerald-50 hover:text-emerald-700' }}">Dashboard</a>
                     {{-- Sisi wisatawan: komponen live (polling) agar "Kelola Mitra" muncul sendiri saat admin menyetujui. --}}
                     @if ($portal === 'wisatawan')
                         <livewire:mitra::kelola-link />
                     @elseif ($adalahMitra)
-                        <a href="{{ route('mitra.dashboard') }}" class="text-sm font-medium text-emerald-700 hover:underline" data-test="kelola-mitra-link">Kelola Mitra</a>
+                        <a href="{{ route('mitra.dashboard') }}"
+                        @if ($portal === 'mitra') aria-current="page" @endif
+                        class="rounded-full px-3 py-1 text-sm transition {{ $portal === 'mitra' ? 'bg-emerald-700 font-semibold text-white shadow-sm hover:bg-emerald-800' : 'font-medium text-emerald-700 hover:bg-emerald-50' }}"
+                        data-test="kelola-mitra-link">Kelola Mitra</a>
                     @endif
                 @endif
 
-                @if (! $adalahAdmin && request()->routeIs('dashboard'))
-                    <livewire:wisatawan::cart-button />
+                @if (! $adalahAdmin && request()->routeIs('dashboard', 'keranjang'))
+                    <livewire:wisatawan::cart-button :active="request()->routeIs('keranjang')" />
                 @endif
 
                 <a href="{{ route('profile.edit') }}"
