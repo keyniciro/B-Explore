@@ -51,10 +51,14 @@
                     <livewire:wisatawan::cart-button :active="request()->routeIs('keranjang')" />
                 @endif
 
+                                @php
+                    $profilAktif = request()->routeIs('profile.edit', 'security.edit', 'appearance.edit', 'pesanan.riwayat');
+                @endphp
                 <a href="{{ route('profile.edit') }}"
                     title="Profil"
                     aria-label="Profil"
-                    class="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 text-slate-600 transition hover:border-emerald-600 hover:bg-emerald-50 hover:text-emerald-700">
+                    @if ($profilAktif) aria-current="page" @endif
+                    class="inline-flex h-8 w-8 items-center justify-center rounded-full border transition {{ $profilAktif ? 'border-emerald-700 bg-emerald-700 text-white shadow-sm hover:bg-emerald-800' : 'border-slate-200 text-slate-600 hover:border-emerald-600 hover:bg-emerald-50 hover:text-emerald-700' }}">
                         <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
                             <circle cx="12" cy="7" r="4"></circle>
