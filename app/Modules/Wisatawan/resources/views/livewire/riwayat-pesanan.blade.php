@@ -22,7 +22,7 @@ new #[Title('Riwayat Pesanan')] class extends Component {
     }
 }; ?>
 
-<section class="w-full">
+<section class="w-full" wire:poll.15s>
     @include('partials.settings-heading')
 
     <flux:heading level="2" class="sr-only">Riwayat Pesanan</flux:heading>

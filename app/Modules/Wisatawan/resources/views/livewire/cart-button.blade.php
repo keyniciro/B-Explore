@@ -24,6 +24,7 @@ new class extends Component {
 }; ?>
 
 <a href="#keranjang"
+   wire:poll.10s
    title="Keranjang"
    aria-label="Keranjang"
    class="inline-flex items-center gap-2 rounded-full border border-emerald-700/25 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800 transition hover:bg-emerald-100"

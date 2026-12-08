@@ -33,7 +33,10 @@
                 @else
                     <a href="{{ route('dashboard') }}" class="text-sm text-gray-600 hover:text-emerald-700">Dashboard</a>
 
-                    @if ($adalahMitra)
+                    {{-- Sisi wisatawan: komponen live (polling) agar "Kelola Mitra" muncul sendiri saat admin menyetujui. --}}
+                    @if ($portal === 'wisatawan')
+                        <livewire:mitra::kelola-link />
+                    @elseif ($adalahMitra)
                         <a href="{{ route('mitra.dashboard') }}" class="text-sm font-medium text-emerald-700 hover:underline" data-test="kelola-mitra-link">Kelola Mitra</a>
                     @endif
                 @endif

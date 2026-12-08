@@ -242,7 +242,7 @@ class PortalAuthTest extends TestCase
             ->set('logo', UploadedFile::fake()->createWithContent('logo.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==')))
             ->call('simpan')
             ->assertHasNoErrors()
-            ->assertRedirect(route('mitra.dashboard'));
+            ->assertRedirect(route('dashboard'));
 
         $user->refresh();
         $mitra = Mitra::where('email', 'info@merah.test')->firstOrFail();
@@ -304,7 +304,7 @@ class PortalAuthTest extends TestCase
         $this->assertSame(1, Mitra::count());
     }
 
-    public function test_daftar_mitra_tidak_mencabut_akses_wisatawan(): void
+        public function test_daftar_mitra_tidak_mencabut_akses_wisatawan(): void
     {
         $user = $this->wisatawan();
 
@@ -312,8 +312,8 @@ class PortalAuthTest extends TestCase
             ->set('nama', 'Usaha Baru')->set('email', 'baru@usaha.test')
             ->call('simpan')->assertHasNoErrors();
 
-        // setelah jadi mitra, dashboard wisatawan TETAP bisa dibuka
-        $this->actingAs($user->fresh())->get(route('dashboard'))->assertOk()->assertSee('Kelola Mitra');
+        // setelah mendaftar (status pending), dashboard wisatawan TETAP bisa dibuka
+        $this->actingAs($user->fresh())->get(route('dashboard'))->assertOk()->assertSee('menunggu verifikasi');
     }
 
     public function test_dashboard_menampilkan_pintu_mitra_sesuai_status(): void

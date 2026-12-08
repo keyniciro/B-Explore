@@ -23,9 +23,18 @@ new #[Layout('layouts::auth', ['lebar' => 'max-w-2xl']), Title('Daftar Mitra')] 
 
     public function mount()
     {
-        // Sudah punya mitra: tidak perlu mendaftar lagi.
-        if (Auth::user()->role === User::ROLE_MITRA) {
+        /** @var User $user */
+        $user = Auth::user();
+
+        // Mitra aktif: langsung ke portal mitra.
+        if ($user->hasRole(User::ROLE_MITRA)) {
             return $this->redirectRoute('mitra.dashboard');
+        }
+
+        // Sudah mendaftar tetapi belum aktif (pending/ditolak/nonaktif): portal mitra masih
+        // terkunci (403), jadi arahkan ke dashboard wisatawan yang menampilkan statusnya.
+        if ($user->role === User::ROLE_MITRA) {
+            return $this->redirectRoute('dashboard');
         }
     }
 
@@ -70,9 +79,11 @@ new #[Layout('layouts::auth', ['lebar' => 'max-w-2xl']), Title('Daftar Mitra')] 
             ])->save();
         });
 
-        session()->flash('status', 'Pendaftaran mitra berhasil. Selamat datang di dashboard mitra!');
+        // Status mitra awalnya "pending": portal mitra baru terbuka setelah admin menyetujui,
+        // jadi pemohon dikembalikan ke dashboard wisatawan (bukan ke /mitra/dashboard = 403).
+        session()->flash('status', 'Pendaftaran mitra terkirim. Mohon tunggu verifikasi admin. Tombol "Kelola Mitra" akan muncul otomatis setelah disetujui.');
 
-        $this->redirectRoute('mitra.dashboard');
+        $this->redirectRoute('dashboard');
     }
 
     private function uniqueSlug(string $nama): string
