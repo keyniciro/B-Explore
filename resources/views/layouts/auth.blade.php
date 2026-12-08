@@ -12,7 +12,7 @@
 </head>
 <body class="font-serif">
     <div class="relative min-h-screen bg-cover bg-center bg-fixed flex items-center justify-center md:justify-end px-6 md:px-20"
-         style="background-image: url('{{ asset('images/bg.jpg') }}')">
+     style="--bg: url('{{ asset('images/bg.jpg') }}'); background-image: var(--bg);">
 
         {{-- tombol kembali ke halaman awal --}}
         <a href="{{ route('home') }}"

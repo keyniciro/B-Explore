@@ -1,23 +1,28 @@
-<div class="flex items-start max-md:flex-col">
-    <div class="me-10 w-full pb-4 md:w-[220px]">
-        <flux:navlist aria-label="{{ __('Settings') }}">
-            <flux:navlist.item :href="route('profile.edit')" wire:navigate>{{ __('Profile') }}</flux:navlist.item>
-            @if (auth()->user()?->hasRole(\App\Models\User::ROLE_WISATAWAN))
-                <flux:navlist.item :href="route('pesanan.riwayat')" wire:navigate>Riwayat Pesanan</flux:navlist.item>
-            @endif
-            <flux:navlist.item :href="route('security.edit')" wire:navigate>{{ __('Security') }}</flux:navlist.item>
-            <flux:navlist.item :href="route('appearance.edit')" wire:navigate>{{ __('Appearance') }}</flux:navlist.item>
-        </flux:navlist>
+@php
+    $menu = ['profile.edit' => 'Profil'];
+
+    if (auth()->user()?->hasRole(\App\Models\User::ROLE_WISATAWAN)) {
+        $menu['pesanan.riwayat'] = 'Riwayat Pesanan';
+    }
+
+    $menu['security.edit'] = 'Keamanan';
+@endphp
+
+<nav class="flex flex-wrap items-center gap-8 rounded-2xl border border-emerald-950/5 bg-white px-6 py-3.5 text-sm font-medium text-slate-700 shadow-sm">
+    @foreach ($menu as $route => $label)
+        <a href="{{ route($route) }}" wire:navigate
+           wire:current="!border-emerald-700 !text-emerald-700 font-semibold"
+           class="border-b-2 border-transparent pb-1 hover:text-emerald-700">{{ $label }}</a>
+    @endforeach
+</nav>
+
+<div class="mt-6 grid gap-6 rounded-2xl border border-slate-200/80 bg-white p-6 md:grid-cols-3">
+    <div>
+        <h2 class="text-base font-extrabold text-slate-900">{{ $heading ?? '' }}</h2>
+        <p class="mt-1 text-sm leading-relaxed text-slate-500">{{ $subheading ?? '' }}</p>
     </div>
 
-    <flux:separator class="md:hidden" />
-
-    <div class="flex-1 self-stretch max-md:pt-6">
-        <flux:heading>{{ $heading ?? '' }}</flux:heading>
-        <flux:subheading>{{ $subheading ?? '' }}</flux:subheading>
-
-        <div class="mt-5 w-full max-w-lg">
-            {{ $slot }}
-        </div>
+    <div class="min-w-0 md:col-span-2 [&>*:first-child]:mt-0">
+        {{ $slot }}
     </div>
 </div>

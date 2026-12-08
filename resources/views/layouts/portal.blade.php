@@ -20,6 +20,8 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     @fonts
     @vite(['resources/css/app.css', 'resources/js/app.js'])
+    <script>localStorage.setItem('flux.appearance', 'light')</script>
+    @fluxAppearance
 </head>
 <body class="bg-gray-50 font-sans min-h-screen text-gray-800">
     <nav class="bg-white border-b border-gray-200">
@@ -78,5 +80,12 @@
 
         {{ $slot }}
     </main>
+        @persist('toast')
+        <flux:toast.group>
+            <flux:toast />
+        </flux:toast.group>
+    @endpersist
+
+    @fluxScripts
 </body>
 </html>

@@ -13,6 +13,9 @@ use Livewire\Component;
 
 new #[Layout('layouts::portal'), Title('Dashboard')] class extends Component {
     #[Url]
+    public string $tab = 'beranda';
+
+    #[Url]
     public string $searchType = 'package';
 
     #[Url]
@@ -38,6 +41,10 @@ new #[Layout('layouts::portal'), Title('Dashboard')] class extends Component {
         }
 
         $this->pax = max(1, min($this->pax, 8));
+        
+        if (! in_array($this->tab, ['beranda', 'tiket', 'paket', 'destinasi'], true)) {
+            $this->tab = 'beranda';
+        }
 
         // Destinasi dari URL yang tidak dikenal -> kembali ke "Semua destinasi".
         $names = array_column($this->catalog['destination'], 'title');
@@ -46,23 +53,21 @@ new #[Layout('layouts::portal'), Title('Dashboard')] class extends Component {
         }
     }
 
-    /** Filter sudah live (tanpa tombol); "Let's Search" hanya menggulung ke hasil. */
+        /** "Let's Search" membuka laman hasil. */
     public function search(): void
     {
-        $target = $this->searchType === 'ticket' ? 'tiket' : 'paket-tour';
-
-        $this->js("document.getElementById('{$target}')?.scrollIntoView({ behavior: 'smooth' })");
+        $this->redirect($this->tautan($this->searchType === 'ticket' ? 'tiket' : 'paket'), navigate: true);
     }
 
-    /** Dari kartu destinasi: tampilkan tiket & paket destinasi tersebut. */
-    public function lihatTiket(int $destinasiId): void
+    /** Alamat tiap laman; filter yang sedang dipilih ikut dibawa. */
+    public function tautan(string $tab, ?string $destination = null): string
     {
-        foreach ($this->catalog['destination'] as $dest) {
-            if ($dest['id'] === $destinasiId) {
-                $this->destination = $dest['title'];
-                break;
-            }
-        }
+        return route('dashboard', array_filter([
+            'tab' => $tab === 'beranda' ? null : $tab,
+            'destination' => $destination ?? $this->destination,
+            'departureDate' => $this->departureDate,
+            'pax' => $this->pax,
+        ]));
     }
 
     public function addToCart(string $itemType, int $itemId, int $quantity): void
@@ -203,12 +208,12 @@ new #[Layout('layouts::portal'), Title('Dashboard')] class extends Component {
 <div id="beranda" class="space-y-8" wire:poll.10s>
     {{-- Sub-navigasi fitur sesuai Beranda.jpg (menyatu dengan layouts::portal tanpa navbar ganda) --}}
     <div class="flex flex-wrap items-center justify-between gap-6 rounded-2xl border border-emerald-950/5 bg-white px-5 py-3.5 shadow-sm">
-        <nav class="flex flex-wrap items-center gap-6 md:gap-16 lg:ml-24 text-sm font-medium text-slate-700">
-            <a href="#beranda" class="font-semibold text-emerald-700">Beranda</a>
-            <a href="#tiket" class="hover:text-emerald-700">Tiket</a>
-            <a href="#paket-tour" class="hover:text-emerald-700">Paket Tour</a>
-            <a href="#destinasi" class="hover:text-emerald-700">Destinasi</a>
-            <a href="#tentang-kami" class="hover:text-emerald-700">Tentang kami</a>
+                <nav class="flex flex-wrap items-center gap-6 md:gap-16 lg:ml-24 text-sm font-medium text-slate-700">
+            @foreach (['beranda' => 'Beranda', 'tiket' => 'Tiket', 'paket' => 'Paket Tour', 'destinasi' => 'Destinasi'] as $key => $label)
+                <a href="{{ $this->tautan($key) }}" wire:navigate
+                class="border-b-2 pb-1 {{ $tab === $key ? 'border-emerald-700 font-semibold text-emerald-700' : 'border-transparent hover:text-emerald-700' }}">{{ $label }}</a>
+            @endforeach
+            <a href="{{ route('dashboard') }}#tentang-kami" class="border-b-2 border-transparent pb-1 hover:text-emerald-700">Tentang kami</a>
         </nav>
     </div>
 
@@ -219,8 +224,25 @@ new #[Layout('layouts::portal'), Title('Dashboard')] class extends Component {
         </div>
     @endif
 
+        {{-- Filter ringkas untuk laman Tiket dan Paket Tour --}}
+    @if (in_array($tab, ['tiket', 'paket']))
+        <div class="flex flex-wrap items-end gap-4 rounded-2xl border border-slate-200/80 bg-white p-4">
+            <label class="text-xs font-semibold text-slate-600">Tujuan Destinasi
+                <select wire:model.live="destination" class="mt-1.5 block rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+                    <option value="">Semua destinasi</option>
+                    @foreach ($this->catalog['destination'] as $opt)
+                        <option value="{{ $opt['title'] }}">{{ $opt['title'] }}</option>
+                    @endforeach
+                </select>
+            </label>
+            <label class="text-xs font-semibold text-slate-600">Tanggal Berangkat
+                <input type="date" wire:model.live="departureDate" class="mt-1.5 block rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+            </label>
+        </div>
+    @endif
+
     {{-- Hero Section --}}
-    <section class="relative pb-10">
+    <section @if ($tab !== 'beranda') hidden @endif class="relative pb-10">
         <div class="relative h-[330px] w-full overflow-hidden rounded-2xl bg-slate-900">
             <img src="{{ asset('images/bg.jpg') }}"
                  alt="Keindahan alam Banyuwangi"
@@ -290,22 +312,22 @@ new #[Layout('layouts::portal'), Title('Dashboard')] class extends Component {
 
     {{-- Konten Utama --}}
     <div class="grid grid-cols-1 gap-8 lg:grid-cols-12">
-        <div class="space-y-10 lg:col-span-8">
-            <section id="destinasi">
+        <div @if (! in_array($tab, ['beranda', 'destinasi'])) hidden @endif class="{{ $tab === 'destinasi' ? 'lg:col-span-12' : 'lg:col-span-8' }}">
+            <section @if (! in_array($tab, ['beranda', 'destinasi'])) hidden @endif id="destinasi">
                 <p class="text-[11px] font-bold tracking-widest text-emerald-700 uppercase">Destinasi Populer</p>
                 <div class="mt-1 flex items-end justify-between gap-4">
                     <h2 class="text-2xl font-extrabold leading-snug text-slate-900">
                         Jangan Lewatkan<br>
                         Wisata Favorit di Banyuwangi
                     </h2>
-                    <button type="button" wire:click="toggleAllDestinations"
+                        <button type="button" wire:click="toggleAllDestinations" @if ($tab !== 'beranda') hidden @endif
                             class="text-xs font-bold text-emerald-700 hover:underline">
                         {{ $showAllDestinations ? 'Tampilkan ringkas' : 'Lihat semua' }}
                     </button>
                 </div>
 
                 <div class="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-3">
-                    @foreach (collect($this->displayedCatalog['destination'])->take($showAllDestinations ? 100 : 3) as $dest)
+                    @foreach (collect($this->displayedCatalog['destination'])->take($tab === 'destinasi' || $showAllDestinations ? 100 : 3) as $dest)
                         <article wire:key="dest-{{ $dest['id'] }}" class="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-sm">
                             <img src="{{ $dest['image'] }}" alt="{{ $dest['title'] }}" class="h-36 w-full object-cover">
                             <div class="p-3.5">
@@ -324,10 +346,10 @@ new #[Layout('layouts::portal'), Title('Dashboard')] class extends Component {
                                         @endif
                                     </div>
 
-                                    <a href="#tiket"
-                                       wire:click="lihatTiket({{ $dest['id'] }})"
-                                       class="rounded-lg border border-emerald-700 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 transition hover:bg-emerald-700 hover:text-white">
-                                        Lihat tiket
+                                    <a href="{{ $this->tautan('tiket', $dest['title']) }}"
+                                    wire:navigate
+                                    class="rounded-lg border border-emerald-700 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 transition hover:bg-emerald-700 hover:text-white">
+                                    Lihat tiket
                                     </a>
                                 </div>
                             </div>
@@ -336,14 +358,31 @@ new #[Layout('layouts::portal'), Title('Dashboard')] class extends Component {
                 </div>
             </section>
 
-            @if ($destination !== '')
+                    </div>
+
+        <section @if ($tab !== 'beranda') hidden @endif class="rounded-2xl border border-emerald-900/10 bg-[#eaf6ef] p-5 lg:col-span-4">
+            <p class="text-[10px] font-bold tracking-widest text-emerald-800 uppercase">Kenapa Memilih B-Explore?</p>
+            <h2 class="mt-1 text-lg font-extrabold leading-snug text-slate-900">
+                Perjalanan wisata menjadi lebih aman dan nyaman.
+            </h2>
+            <ul class="mt-4 space-y-3 text-xs text-slate-600">
+                <li><strong class="block text-slate-900">Pilihan paket lengkap</strong>Tiket, Paket Tour dan Transportasi</li>
+                <li><strong class="block text-slate-900">Harga terbaik</strong>Penawaran menarik setiap saat</li>
+                <li><strong class="block text-slate-900">Proses pemesanan mudah</strong>Hanya beberapa langkah</li>
+                <li><strong class="block text-slate-900">Customer service</strong>Pelayanan 24 jam</li>
+            </ul>
+        </section>
+
+        <div @if ($tab === 'destinasi') hidden @endif class="min-w-0 space-y-10 lg:col-span-8">
+
+            @if ($destination !== '' && $tab !== 'destinasi')
                 <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs text-emerald-800">
                     <span>Menampilkan paket &amp; tiket untuk: <strong>{{ $destination }}</strong></span>
                     <button type="button" wire:click="$set('destination', '')" class="font-bold underline">Tampilkan semua destinasi</button>
                 </div>
             @endif
 
-            <section id="paket-tour" class="rounded-2xl border border-slate-200/80 bg-white p-6">
+            <section @if (! in_array($tab, ['beranda', 'paket'])) hidden @endif id="paket-tour" class="rounded-2xl border border-slate-200/80 bg-white p-6">
                 <h2 class="text-xl font-extrabold text-slate-900">Paket Tour Pilihan</h2>
                 <div class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
                     @forelse ($this->displayedCatalog['package'] as $pkg)
@@ -393,7 +432,7 @@ new #[Layout('layouts::portal'), Title('Dashboard')] class extends Component {
                 </div>
             </section>
 
-            <section id="tiket" class="rounded-2xl border border-slate-200/80 bg-white p-6">
+            <section @if (! in_array($tab, ['beranda', 'tiket'])) hidden @endif id="tiket" class="rounded-2xl border border-slate-200/80 bg-white p-6">
                 <h2 class="text-xl font-extrabold text-slate-900">Tiket &amp; Transportasi</h2>
                 <div class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
                     @forelse ($this->displayedCatalog['ticket'] as $tkt)
@@ -443,7 +482,7 @@ new #[Layout('layouts::portal'), Title('Dashboard')] class extends Component {
                 </div>
             </section>
 
-            <section id="tentang-kami" class="rounded-2xl border border-slate-200/80 bg-white p-6">
+            <section @if ($tab !== 'beranda') hidden @endif id="tentang-kami" class="rounded-2xl border border-slate-200/80 bg-white p-6">
                 <p class="text-[11px] font-bold tracking-widest text-emerald-700 uppercase">Tentang Kami</p>
                 <h2 class="mt-1 text-xl font-extrabold text-slate-900">B-Explore Banyuwangi</h2>
                 <p class="mt-2 text-sm leading-relaxed text-slate-600">
@@ -460,24 +499,14 @@ new #[Layout('layouts::portal'), Title('Dashboard')] class extends Component {
             </section>
         </div>
 
-        <div class="space-y-6 lg:col-span-4">
-            <section class="rounded-2xl border border-emerald-900/10 bg-[#eaf6ef] p-5">
-                <p class="text-[10px] font-bold tracking-widest text-emerald-800 uppercase">Kenapa Memilih B-Explore?</p>
-                <h2 class="mt-1 text-lg font-extrabold leading-snug text-slate-900">
-                    Perjalanan wisata menjadi lebih aman dan nyaman.
-                </h2>
-                <ul class="mt-4 space-y-3 text-xs text-slate-600">
-                    <li><strong class="block text-slate-900">Pilihan paket lengkap</strong>Tiket, Paket Tour dan Transportasi</li>
-                    <li><strong class="block text-slate-900">Harga terbaik</strong>Penawaran menarik setiap saat</li>
-                    <li><strong class="block text-slate-900">Proses pemesanan mudah</strong>Hanya beberapa langkah</li>
-                    <li><strong class="block text-slate-900">Customer service</strong>Pelayanan 24 jam</li>
-                </ul>
-            </section>
-
-            @include('wisatawan::partials.cart-panel', ['cart' => $this->cart])
+                <div @if ($tab === 'destinasi') hidden @endif class="lg:col-span-4">
+            <div class="lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto">
+                @include('wisatawan::partials.cart-panel', ['cart' => $this->cart])
+            </div>
         </div>
     </div>
 
+    <div @if ($tab !== 'beranda') hidden @endif>
     {{-- Pintu ke portal mitra (ikut ter-update lewat polling dashboard, tanpa refresh) --}}
     @php
         $akun = auth()->user();
@@ -538,4 +567,5 @@ new #[Layout('layouts::portal'), Title('Dashboard')] class extends Component {
             </div>
         </div>
     @endif
+    </div>
 </div>

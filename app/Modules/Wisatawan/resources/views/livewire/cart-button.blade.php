@@ -24,6 +24,7 @@ new class extends Component {
 }; ?>
 
 <a href="#keranjang"
+   x-on:click="if (! document.querySelector('#keranjang')?.offsetParent) { $event.preventDefault(); window.location.href = '{{ route('dashboard') }}#keranjang' }"
    wire:poll.10s
    title="Keranjang"
    aria-label="Keranjang"
