@@ -157,19 +157,28 @@ new #[Layout('layouts::auth', ['lebar' => 'max-w-2xl']), Title('Daftar Mitra')] 
         <x-explore.field label="Deskripsi" name="deskripsi" type="textarea" wire:model="deskripsi" />
 
         {{-- Foto destinasi: sampul kartu destinasi di dashboard wisatawan --}}
-        <div class="rounded-xl border-2 border-dashed p-5 {{ $errors->has('fotoDestinasi') ? 'border-red-400 bg-red-50' : 'border-emerald-500 bg-emerald-50' }}">
-            <label for="fotoDestinasi" class="block text-base font-bold text-emerald-900">Foto Destinasi</label>
-            <p class="mt-1 text-sm text-emerald-800/80">
+                <div class="rounded-2xl border p-5 shadow-sm {{ $errors->has('fotoDestinasi') ? 'border-red-300 bg-red-50' : 'border-emerald-200 bg-gradient-to-br from-emerald-50 via-white to-emerald-50/40' }}">
+            <div class="flex items-center gap-3">
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+                    <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+                        <circle cx="9" cy="9" r="2"></circle>
+                        <path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"></path>
+                    </svg>
+                </span>
+                <label for="fotoDestinasi" class="block text-base font-bold text-emerald-900">Foto Destinasi</label>
+            </div>
+            <p class="mt-2 text-sm text-slate-600">
                 Unggah foto terbaik destinasi Anda. Foto ini menjadi gambar utama kartu destinasi yang dilihat wisatawan.
             </p>
 
             @if ($fotoDestinasi && $fotoDestinasi->isPreviewable())
                 <img src="{{ $fotoDestinasi->temporaryUrl() }}" alt="Pratinjau foto destinasi"
-                     class="mt-4 h-48 w-full rounded-lg object-cover">
+                    class="mt-4 h-48 w-full rounded-lg object-cover">
             @endif
 
             <input id="fotoDestinasi" name="fotoDestinasi" type="file" accept="image/*" wire:model="fotoDestinasi"
-                   class="mt-4 block w-full cursor-pointer text-sm text-emerald-900 file:mr-4 file:cursor-pointer file:rounded-lg file:border-0 file:bg-emerald-700 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-white hover:file:bg-emerald-800">
+                class="mt-4 block w-full cursor-pointer text-sm text-emerald-900 file:mr-4 file:cursor-pointer file:rounded-lg file:border-0 file:bg-emerald-700 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-white hover:file:bg-emerald-800">
 
             <p class="mt-2 text-xs text-emerald-800/70">Format gambar (JPG, PNG, WebP), maksimal 2 MB.</p>
 
@@ -180,7 +189,21 @@ new #[Layout('layouts::auth', ['lebar' => 'max-w-2xl']), Title('Daftar Mitra')] 
             @enderror
         </div>
 
-        <x-explore.field label="Foto Profil (opsional, tampil di ikon profil Anda)" name="logo" type="file" wire:model="logo" accept="image/*" />
+                {{-- Foto profil: tampil di ikon profil mitra --}}
+        <div class="rounded-2xl border p-4 {{ $errors->has('logo') ? 'border-red-300 bg-red-50' : 'border-emerald-100 bg-emerald-50/50' }}">
+            <label for="logo" class="block text-sm font-semibold text-emerald-800">
+                Foto Profil <span class="font-normal text-emerald-700/70">(opsional, tampil di ikon profil Anda)</span>
+            </label>
+
+            <input id="logo" name="logo" type="file" accept="image/*" wire:model="logo"
+                class="mt-3 block w-full cursor-pointer text-sm text-slate-600 file:mr-4 file:cursor-pointer file:rounded-lg file:border file:border-slate-300 file:bg-white file:px-4 file:py-2 file:text-sm file:font-medium file:text-slate-700 hover:file:bg-slate-50">
+
+            <div wire:loading wire:target="logo" class="mt-2 text-xs font-medium text-slate-500">Mengunggah foto…</div>
+
+            @error('logo')
+                <p class="mt-2 text-xs font-medium text-red-600">{{ $message }}</p>
+            @enderror
+        </div>
 
         <x-explore.button wire:loading.attr="disabled" wire:target="simpan,logo,fotoDestinasi" data-test="daftar-mitra-button">
             <span wire:loading.remove wire:target="simpan">Daftar Mitra</span>
