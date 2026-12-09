@@ -2,6 +2,7 @@
 
 namespace App\Modules\Admin\Services;
 
+use App\Models\Destinasi;
 use App\Models\Mitra;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +25,7 @@ final class VerifikasiMitra
             }
 
             $this->tandai($mitra, Mitra::STATUS_AKTIF, null, $admin);
+            $this->aturStatusDestinasi($mitra, Destinasi::STATUS_AKTIF);
 
             // role hanya boleh diubah server (bukan input form): query builder melewati fillable.
             $mitra->users()
@@ -34,7 +36,7 @@ final class VerifikasiMitra
         });
     }
 
-    /** pending -> ditolak (role pemilik tetap wisatawan). */
+    /** pending -> ditolak (role pemilik tetap wisatawan, destinasi tetap nonaktif). */
     public function tolak(int $mitraId, string $alasan, User $admin): bool
     {
         return DB::transaction(function () use ($mitraId, $alasan, $admin): bool {
@@ -61,6 +63,7 @@ final class VerifikasiMitra
             }
 
             $this->tandai($mitra, Mitra::STATUS_NONAKTIF, null, $admin);
+            $this->aturStatusDestinasi($mitra, Destinasi::STATUS_NONAKTIF);
 
             return true;
         });
@@ -77,6 +80,7 @@ final class VerifikasiMitra
             }
 
             $this->tandai($mitra, Mitra::STATUS_AKTIF, null, $admin);
+            $this->aturStatusDestinasi($mitra, Destinasi::STATUS_AKTIF);
 
             return true;
         });
@@ -87,6 +91,12 @@ final class VerifikasiMitra
         $mitra = Mitra::query()->lockForUpdate()->find($mitraId);
 
         return $mitra !== null && $mitra->status === $statusSyarat ? $mitra : null;
+    }
+
+    /** Destinasi milik mitra ikut tampil/sembunyi di katalog sesuai status mitranya. */
+    private function aturStatusDestinasi(Mitra $mitra, string $status): void
+    {
+        Destinasi::query()->where('tenant_id', $mitra->id)->update(['status' => $status]);
     }
 
     private function tandai(Mitra $mitra, string $status, ?string $alasan, User $admin): void

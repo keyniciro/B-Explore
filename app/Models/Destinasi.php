@@ -5,19 +5,28 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['kategori_id', 'nama', 'slug', 'deskripsi', 'alamat', 'latitude', 'longitude', 'jam_buka', 'jam_tutup', 'status'])]
+#[Fillable(['kategori_id', 'tenant_id', 'nama', 'slug', 'deskripsi', 'alamat', 'latitude', 'longitude', 'jam_buka', 'jam_tutup', 'status'])]
 class Destinasi extends Model
 {
     public const STATUS_AKTIF = 'aktif';
+    public const STATUS_NONAKTIF = 'nonaktif';
 
     protected $table = 'destinasi';
 
     public function scopeAktif(Builder $query): Builder
     {
         return $query->where('status', self::STATUS_AKTIF);
+    }
+
+    /** Pemilik destinasi (null = destinasi katalog/demo tanpa pemilik). */
+    /** @return BelongsTo<Mitra, $this> */
+    public function mitra(): BelongsTo
+    {
+        return $this->belongsTo(Mitra::class, 'tenant_id');
     }
 
     /** @return HasMany<JenisTiket, $this> */

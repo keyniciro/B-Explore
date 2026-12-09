@@ -203,6 +203,7 @@ class TouristCartService
                 'price' => (int) ($d->tiket->min('harga') ?? 0),
                 'available' => true,
                 'image' => $d->sampulUrl() ?? $placeholder,
+                'description' => (string) ($d->deskripsi ?? ''),
             ])->all(),
 
             'package' => $paket->map(fn (PaketWisata $p): array => [

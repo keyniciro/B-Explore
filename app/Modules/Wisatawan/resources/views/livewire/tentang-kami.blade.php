@@ -12,11 +12,16 @@ new #[Layout('layouts::portal'), Title('Tentang Kami')] class extends Component 
     {{-- Sub-navigasi (sama seperti dashboard) --}}
     <div class="flex flex-wrap items-center justify-between gap-6 rounded-2xl border border-emerald-950/5 bg-white px-5 py-3.5 shadow-sm">
         <nav class="flex flex-wrap items-center gap-6 md:gap-16 lg:ml-24 text-sm font-medium text-slate-700">
-            <a href="{{ route('dashboard') }}" class="hover:text-emerald-700">Beranda</a>
-            <a href="{{ route('dashboard') }}#tiket" class="hover:text-emerald-700">Tiket</a>
-            <a href="{{ route('dashboard') }}#paket-tour" class="hover:text-emerald-700">Paket Tour</a>
-            <a href="{{ route('dashboard') }}#destinasi" class="hover:text-emerald-700">Destinasi</a>
-            <a href="{{ route('tentang-kami') }}" class="font-semibold text-emerald-700">Tentang kami</a>
+            <a href="{{ route('dashboard') }}" wire:navigate
+            class="border-b-2 border-transparent pb-1 hover:text-emerald-700">Beranda</a>
+            <a href="{{ route('dashboard', ['tab' => 'tiket']) }}" wire:navigate
+            class="border-b-2 border-transparent pb-1 hover:text-emerald-700">Tiket</a>
+            <a href="{{ route('dashboard', ['tab' => 'paket']) }}" wire:navigate
+            class="border-b-2 border-transparent pb-1 hover:text-emerald-700">Paket Tour</a>
+            <a href="{{ route('dashboard', ['tab' => 'destinasi']) }}" wire:navigate
+            class="border-b-2 border-transparent pb-1 hover:text-emerald-700">Destinasi</a>
+            <a href="{{ route('tentang-kami') }}" wire:navigate aria-current="page"
+            class="border-b-2 border-emerald-700 pb-1 font-semibold text-emerald-700">Tentang kami</a>
         </nav>
     </div>
 

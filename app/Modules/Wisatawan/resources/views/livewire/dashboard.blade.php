@@ -327,12 +327,15 @@ new #[Layout('layouts::portal'), Title('Dashboard')] class extends Component {
                 </div>
 
                 <div class="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-3">
-                    @foreach (collect($this->displayedCatalog['destination'])->take($tab === 'destinasi' || $showAllDestinations ? 100 : 3) as $dest)
-                        <article wire:key="dest-{{ $dest['id'] }}" class="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-sm">
+                                        @foreach (collect($this->displayedCatalog['destination'])->take($tab === 'destinasi' || $showAllDestinations ? 100 : 3) as $dest)
+                        <article wire:key="dest-{{ $dest['id'] }}" x-data="{ open: false }" class="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-sm">
                             <img src="{{ $dest['image'] }}" alt="{{ $dest['title'] }}" class="h-36 w-full object-cover">
                             <div class="p-3.5">
                                 <h3 class="text-sm font-bold text-slate-900">{{ $dest['title'] }}</h3>
-                                <p class="mt-0.5 text-[11px] text-slate-500">{{ $dest['subtitle'] }}</p>
+                                <p class="mt-0.5 line-clamp-2 text-[11px] font-medium text-emerald-600">{{ $dest['subtitle'] }}</p>
+                                @if (($dest['description'] ?? '') !== '')
+                                    <p class="mt-1.5 line-clamp-2 text-[11px] leading-relaxed text-slate-500">{{ $dest['description'] }}</p>
+                                @endif
 
                                 <div class="mt-3 flex items-center justify-between gap-1.5">
                                     <div>
@@ -346,11 +349,67 @@ new #[Layout('layouts::portal'), Title('Dashboard')] class extends Component {
                                         @endif
                                     </div>
 
-                                    <a href="{{ $this->tautan('tiket', $dest['title']) }}"
-                                    wire:navigate
-                                    class="rounded-lg border border-emerald-700 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 transition hover:bg-emerald-700 hover:text-white">
-                                    Lihat tiket
-                                    </a>
+                                    <div class="flex items-center gap-1.5">
+                                        <button type="button" @click="open = true"
+                                                class="rounded-lg border border-slate-300 px-2.5 py-1 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-50">
+                                            Lihat detail
+                                        </button>
+                                        <a href="{{ $this->tautan('tiket', $dest['title']) }}"
+                                           wire:navigate
+                                           class="rounded-lg border border-emerald-700 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 transition hover:bg-emerald-700 hover:text-white">
+                                            Lihat tiket
+                                        </a>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {{-- Popup detail: info lengkap tanpa dipotong. Silang / klik luar / Esc hanya menutup, tetap di halaman ini. --}}
+                            <div x-show="open"
+                                 x-transition.opacity
+                                 style="display: none;"
+                                 @keydown.escape.window="open = false"
+                                 @click.self="open = false"
+                                 class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+                                 role="dialog" aria-modal="true" aria-label="Detail {{ $dest['title'] }}">
+                                <div class="relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white shadow-xl">
+                                    <button type="button" @click="open = false" aria-label="Tutup"
+                                            class="absolute right-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-slate-700 shadow transition hover:bg-white hover:text-rose-600">
+                                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M18 6 6 18"></path>
+                                            <path d="m6 6 12 12"></path>
+                                        </svg>
+                                    </button>
+
+                                    <img src="{{ $dest['image'] }}" alt="{{ $dest['title'] }}" class="h-56 w-full object-cover">
+
+                                    <div class="p-5">
+                                        <h3 class="text-lg font-extrabold text-slate-900">{{ $dest['title'] }}</h3>
+                                        <p class="mt-1 text-sm font-medium text-emerald-600">{{ $dest['subtitle'] }}</p>
+
+                                        @if (($dest['description'] ?? '') !== '')
+                                            <p class="mt-3 whitespace-pre-line text-sm leading-relaxed text-slate-600">{{ $dest['description'] }}</p>
+                                        @endif
+
+                                        <div class="mt-5 flex items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                                            <div>
+                                                @if ($dest['price'] > 0)
+                                                    <p class="text-[11px] text-slate-400">Tiket mulai dari</p>
+                                                    <p class="text-base font-extrabold text-emerald-700">
+                                                        Rp.{{ number_format($dest['price'], 0, ',', '.') }}
+                                                    </p>
+                                                @else
+                                                    <p class="text-xs text-slate-400">Belum ada tiket</p>
+                                                @endif
+                                            </div>
+
+                                            <a href="{{ $this->tautan('tiket', $dest['title']) }}"
+                                               wire:navigate
+                                               @click="open = false"
+                                               class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-800">
+                                                Lihat tiket
+                                            </a>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
                         </article>
