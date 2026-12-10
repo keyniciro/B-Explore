@@ -25,7 +25,8 @@ new #[Layout('layouts::portal'), Title('Dashboard Mitra')] class extends Compone
         </p>
     </div>
 
-    <a href="{{ route('dashboard') }}" class="inline-block text-sm text-emerald-700 hover:underline">← Kembali ke dashboard wisatawan (belanja &amp; pesanan)</a>
+    <a href="{{ route('dashboard') }}" class="inline-block text-sm text-emerald-700 hover:underline">← Kembali ke
+        dashboard wisatawan (belanja &amp; pesanan)</a>
 
     <div class="grid gap-4 sm:grid-cols-3">
         <div class="rounded-xl bg-white border border-gray-200 p-5">
@@ -38,7 +39,10 @@ new #[Layout('layouts::portal'), Title('Dashboard Mitra')] class extends Compone
         </div>
         <div class="rounded-xl bg-white border border-gray-200 p-5">
             <p class="text-sm text-gray-500">Kelola tiket &amp; paket</p>
-            <p class="font-medium text-gray-900">Segera hadir</p>
+            <p class="mt-1 space-x-3 font-medium">
+                <a href="{{ route('mitra.kelola.paket') }}" class="text-emerald-700 hover:underline">Paket wisata</a>
+                <a href="{{ route('mitra.kelola.tiket') }}" class="text-emerald-700 hover:underline">Jenis tiket</a>
+            </p>
         </div>
     </div>
 </div>
