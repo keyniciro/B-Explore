@@ -36,6 +36,12 @@ class PaketWisata extends Model
         return $this->belongsTo(Mitra::class, 'tenant_id');
     }
 
+    /** @return BelongsTo<Kategori, $this> */
+    public function kategori(): BelongsTo
+    {
+        return $this->belongsTo(Kategori::class, 'kategori_id');
+    }
+
     /** @return BelongsToMany<Destinasi, $this> */
     public function destinasi(): BelongsToMany
     {
