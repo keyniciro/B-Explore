@@ -9,6 +9,7 @@ use Livewire\WithFileUploads;
 new class extends Component {
     use WithFileUploads;
 
+    /** @var \Livewire\Features\SupportFileUploads\TemporaryUploadedFile|null */
     public $foto = null;
 
     public function simpan(): void
