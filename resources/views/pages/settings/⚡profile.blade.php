@@ -117,6 +117,8 @@ new #[Title('Profile settings')] class extends Component {
             </div>
         </form>
 
+        <livewire:mitra::foto-profil />
+        
         @if ($this->showDeleteUser)
             <livewire:pages::settings.delete-user-form />
         @endif

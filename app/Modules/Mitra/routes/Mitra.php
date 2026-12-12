@@ -26,4 +26,5 @@ PortalRoutes::mitra(function (): void {
     // CRUD pengelolaan wisata milik mitra sendiri (ter-scope MitraContext + policy).
     Route::livewire('/paket', 'mitra::paket')->name('paket');
     Route::livewire('/tiket', 'mitra::tiket')->name('tiket');
+    Route::livewire('/destinasi', 'mitra::destinasi')->name('destinasi');
 });

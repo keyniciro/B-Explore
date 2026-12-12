@@ -3,6 +3,7 @@
         ['mitra.dashboard', 'Ringkasan'],
         ['mitra.kelola.paket', 'Paket Wisata'],
         ['mitra.kelola.tiket', 'Jenis Tiket'],
+        ['mitra.destinasi', 'Destinasi'],
     ];
     // Halaman pemanggil mengirim $menuAktif. request()->routeIs() hanya cadangan,
     // karena setelah aksi Livewire (simpan/ubah/hapus) request-nya /livewire/update.
