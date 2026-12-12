@@ -31,14 +31,7 @@ new #[Layout('layouts::portal'), Title('Dashboard Mitra')] class extends Compone
         $this->pesan = null;
     }
 
-    public function booted(): void
-    {
-        // Aksi Livewire tidak melewati middleware route: cek ulang peran di setiap request.
-        /** @var User|null $user */
-        $user = Auth::user();
-
-        abort_unless($user?->hasRole(User::ROLE_MITRA), 403);
-    }
+    use \App\Support\Tenancy\IsiMitraContext;
 
     public function resetFilterTanggal(): void
     {

@@ -11,6 +11,8 @@ use Illuminate\Support\Carbon;
 #[Fillable(['tenant_id', 'destinasi_id', 'nama', 'deskripsi', 'harga', 'kuota_harian', 'berlaku_dari', 'berlaku_sampai', 'status'])]
 class JenisTiket extends Model
 {
+    use \App\Support\Tenancy\MilikMitra;
+    
     public const STATUS_AKTIF = 'aktif';
 
     protected $table = 'jenis_tiket';

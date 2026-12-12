@@ -12,6 +12,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable(['tenant_id', 'kategori_id', 'nama', 'slug', 'deskripsi', 'durasi_hari', 'durasi_malam', 'harga', 'min_peserta', 'maks_peserta', 'status'])]
 class PaketWisata extends Model
 {
+    use \App\Support\Tenancy\MilikMitra;
+    
     public const STATUS_AKTIF = 'aktif';
 
     protected $table = 'paket_wisata';

@@ -33,13 +33,7 @@ new #[Layout('layouts::portal'), Title('Jenis Tiket')] class extends Component {
     public ?string $berlaku_sampai = null;
     public string $status = 'aktif';
 
-    public function booted(): void
-    {
-        /** @var User|null $user */
-        $user = Auth::user();
-
-        abort_unless($user?->hasRole(User::ROLE_MITRA), 403);
-    }
+    use \App\Support\Tenancy\IsiMitraContext;
 
     private function mitraId(): int
     {

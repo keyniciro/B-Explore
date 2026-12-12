@@ -10,6 +10,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable(['pesanan_id', 'tenant_id', 'status', 'subtotal', 'persentase_komisi_snapshot', 'nominal_komisi', 'nominal_diterima_mitra'])]
 class PesananMitra extends Model
 {
+    use \App\Support\Tenancy\MilikMitra;
+
     public const STATUS_MENUNGGU = 'menunggu';
 
     public const STATUS_DIPROSES = 'diproses';
