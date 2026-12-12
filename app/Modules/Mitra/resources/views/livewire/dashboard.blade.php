@@ -175,43 +175,7 @@ new #[Layout('layouts::portal'), Title('Dashboard Mitra')] class extends Compone
 
             $pm->update(['status' => PesananMitra::STATUS_SELESAI]);
 
-            if (! $this->sudahDikreditkan($pm->id, $tenantId)) {
-                $dompet = DB::table('dompet_mitra')
-                    ->where('tenant_id', $tenantId)
-                    ->lockForUpdate()
-                    ->first();
-
-                if (! $dompet) {
-                    DB::table('dompet_mitra')->insert([
-                        'tenant_id' => $tenantId,
-                        'saldo' => 0,
-                        'created_at' => now(),
-                        'updated_at' => now(),
-                    ]);
-                    $saldoSebelum = 0;
-                } else {
-                    $saldoSebelum = (int) $dompet->saldo;
-                }
-
-                $nominal = (int) $pm->nominal_diterima_mitra;
-                $saldoSetelah = $saldoSebelum + $nominal;
-
-                DB::table('dompet_mitra')
-                    ->where('tenant_id', $tenantId)
-                    ->update(['saldo' => $saldoSetelah, 'updated_at' => now()]);
-
-                DB::table('transaksi_dompet')->insert([
-                    'tenant_id' => $tenantId,
-                    'tipe' => 'kredit',
-                    'jumlah' => $nominal,
-                    'saldo_setelah' => $saldoSetelah,
-                    'keterangan' => "Hasil penjualan bersih pesanan {$nomor} (dipotong komisi Rp ".number_format($pm->nominal_komisi, 0, ',', '.').')',
-                    'pesanan_mitra_id' => $pm->id,
-                    'pencairan_id' => null,
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ]);
-            }
+            app(\App\Modules\Mitra\Services\DompetService::class)->kreditkan($pm, $nomor);
 
             return ['sukses', "Pesanan {$nomor} dicentang: tiket sudah ditukar."];
         });
@@ -239,38 +203,11 @@ new #[Layout('layouts::portal'), Title('Dashboard Mitra')] class extends Compone
                 return ['gagal', "Pesanan {$nomor} tidak berstatus selesai, jadi tidak ada yang dibatalkan."];
             }
 
-            if ($this->sudahDikreditkan($pm->id, $tenantId)) {
-                $nominal = (int) $pm->nominal_diterima_mitra;
+            // Ditolak bila saldo kurang: status pesanan tetap selesai.
+            $galat = app(\App\Modules\Mitra\Services\DompetService::class)->tarikKembali($pm, $nomor);
 
-                $dompet = DB::table('dompet_mitra')
-                    ->where('tenant_id', $tenantId)
-                    ->lockForUpdate()
-                    ->first();
-
-                $saldoSebelum = (int) ($dompet->saldo ?? 0);
-
-                // Saldo tidak boleh minus (mis. sebagian sudah dicairkan): tolak, status tetap selesai.
-                if ($saldoSebelum < $nominal) {
-                    return ['gagal', "Pesanan {$nomor} tidak bisa dibatalkan: saldo dompet (Rp ".number_format($saldoSebelum, 0, ',', '.').') lebih kecil dari Rp '.number_format($nominal, 0, ',', '.').' yang sudah dikreditkan. Hubungi admin.'];
-                }
-
-                $saldoSetelah = $saldoSebelum - $nominal;
-
-                DB::table('dompet_mitra')
-                    ->where('tenant_id', $tenantId)
-                    ->update(['saldo' => $saldoSetelah, 'updated_at' => now()]);
-
-                DB::table('transaksi_dompet')->insert([
-                    'tenant_id' => $tenantId,
-                    'tipe' => 'debit',
-                    'jumlah' => $nominal,
-                    'saldo_setelah' => $saldoSetelah,
-                    'keterangan' => "Koreksi: centang pesanan {$nomor} dibatalkan",
-                    'pesanan_mitra_id' => $pm->id,
-                    'pencairan_id' => null,
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ]);
+            if ($galat !== null) {
+                return ['gagal', $galat];
             }
 
             $pm->update(['status' => PesananMitra::STATUS_MENUNGGU]);
@@ -282,26 +219,13 @@ new #[Layout('layouts::portal'), Title('Dashboard Mitra')] class extends Compone
         $this->pesanTipe = $tipe;
         $this->segarkan();
     }
-
-    /** True bila nominal pesanan ini sedang tercatat di dompet (total kredit dikurangi debit > 0). */
-    private function sudahDikreditkan(int $pesananMitraId, int $tenantId): bool
-    {
-        $total = fn (string $tipe): int => (int) DB::table('transaksi_dompet')
-            ->where('tenant_id', $tenantId)
-            ->where('pesanan_mitra_id', $pesananMitraId)
-            ->where('tipe', $tipe)
-            ->sum('jumlah');
-
-        return ($total('kredit') - $total('debit')) > 0;
-    }
-
     private function segarkan(): void
-    {
+{
         unset($this->ringkasan, $this->daftarPesanan, $this->saldoDompet, $this->riwayatDompet, $this->grafikPendapatan);
     }
 }; ?>
 
-<div class="space-y-6">
+    <div class="space-y-6">
     @php
         $mitra = $this->mitra;
         $r = $this->ringkasan;
