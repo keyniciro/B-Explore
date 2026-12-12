@@ -7,6 +7,9 @@ use Illuminate\Support\Facades\Route;
 /*
  * Route modul Mitra. Pemrosesan login mitra memakai endpoint Fortify (POST /login dengan
  * portal=mitra); modul ini hanya memiliki halaman dan dashboard-nya.
+ *
+ * Halaman kelola paket & tiket (/mitra/kelola/paket, /mitra/kelola/tiket) didaftarkan di
+ * routes/kelola-wisata.php. Jangan didaftarkan ulang di sini supaya alamatnya tidak dobel.
  */
 
 // Halaman tamu: form login mitra.
@@ -22,9 +25,5 @@ PortalRoutes::wisatawan(function (): void {
 // Portal mitra: /mitra/*, nama route mitra.*
 PortalRoutes::mitra(function (): void {
     Route::livewire('/dashboard', 'mitra::dashboard')->name('dashboard');
-
-    // CRUD pengelolaan wisata milik mitra sendiri (ter-scope MitraContext + policy).
-    Route::livewire('/paket', 'mitra::paket')->name('paket');
-    Route::livewire('/tiket', 'mitra::tiket')->name('tiket');
     Route::livewire('/destinasi', 'mitra::destinasi')->name('destinasi');
 });
