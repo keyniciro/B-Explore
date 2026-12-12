@@ -13,6 +13,7 @@ class DatabaseSeeder extends Seeder
      *
      * wisatawan@example.com / password -> portal wisatawan
      * mitra@example.com     / password -> portal mitra (tenant "Wisata Contoh")
+     * admin@example.com     / password -> portal super admin
      */
     public function run(): void
     {
@@ -39,6 +40,14 @@ class DatabaseSeeder extends Seeder
             'password' => 'password',
             'role' => User::ROLE_MITRA,
             'tenant_id' => $mitra->id,
+            'email_verified_at' => now(),
+        ])->save();
+
+        $admin = User::firstOrNew(['email' => 'admin@example.com']);
+        $admin->forceFill([
+            'name' => 'Super Admin',
+            'password' => 'password',
+            'role' => User::ROLE_ADMIN,
             'email_verified_at' => now(),
         ])->save();
 
