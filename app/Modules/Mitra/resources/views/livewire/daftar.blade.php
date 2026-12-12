@@ -27,7 +27,7 @@ new #[Layout('layouts::auth', ['lebar' => 'max-w-2xl']), Title('Daftar Mitra')] 
     /** @var \Livewire\Features\SupportFileUploads\TemporaryUploadedFile|null */
     public $fotoDestinasi = null;
 
-    public function mount()
+        public function mount()
     {
         /** @var User $user */
         $user = Auth::user();
@@ -37,25 +37,42 @@ new #[Layout('layouts::auth', ['lebar' => 'max-w-2xl']), Title('Daftar Mitra')] 
             return $this->redirectRoute('mitra.dashboard');
         }
 
-        // Sudah mendaftar tetapi belum aktif (pending/ditolak/nonaktif): portal mitra masih
-        // terkunci (403), jadi arahkan ke dashboard wisatawan yang menampilkan statusnya.
+        // Ditolak: form terisi data lama supaya bisa diajukan ulang.
+        if ($mitra = $this->mitraDitolak($user)) {
+            $this->nama = $mitra->nama;
+            $this->email = $mitra->email;
+            $this->telepon = $mitra->telepon ?? '';
+            $this->alamat = $mitra->alamat ?? '';
+            $this->deskripsi = $mitra->deskripsi ?? '';
+
+            return;
+        }
+
+        // Pending/nonaktif: statusnya tampil di dashboard wisatawan.
         if ($user->role === User::ROLE_MITRA) {
             return $this->redirectRoute('dashboard');
         }
     }
 
+    private function mitraDitolak(?User $user): ?Mitra
+    {
+        $mitra = $user?->mitra;
+
+        return $mitra?->status === Mitra::STATUS_DITOLAK ? $mitra : null;
+    }
+
     public function simpan(): void
     {
         $user = Auth::user();
+        $ditolak = $this->mitraDitolak($user);
 
-        // Route sudah dijaga, tetapi aksi Livewire adalah endpoint tersendiri: periksa ulang.
-        // Yang boleh mendaftar HANYA wisatawan murni; akun yang sudah mitra tidak boleh
-        // membuat mitra kedua.
-        abort_unless($user?->role === User::ROLE_WISATAWAN, 403);
+        // Aksi Livewire adalah endpoint tersendiri: periksa ulang di server.
+        // Yang boleh: wisatawan murni, atau pemilik pengajuan yang ditolak.
+        abort_unless($ditolak !== null || $user?->role === User::ROLE_WISATAWAN, 403);
 
         $data = $this->validate([
             'nama' => ['required', 'string', 'max:150'],
-            'email' => ['required', 'string', 'email', 'max:150', 'unique:mitra,email'],
+            'email' => ['required', 'string', 'email', 'max:150', \Illuminate\Validation\Rule::unique('mitra', 'email')->ignore($ditolak?->id)],
             'telepon' => ['nullable', 'string', 'max:20'],
             'alamat' => ['nullable', 'string', 'max:1000'],
             'deskripsi' => ['nullable', 'string', 'max:2000'],
@@ -69,40 +86,62 @@ new #[Layout('layouts::auth', ['lebar' => 'max-w-2xl']), Title('Daftar Mitra')] 
         DB::transaction(function () use ($data, $user): void {
             // Kunci baris user & cek ulang: cegah dua klik/tab menghasilkan dua mitra.
             $terkini = User::query()->lockForUpdate()->findOrFail($user->id);
-            abort_unless($terkini->role === User::ROLE_WISATAWAN, 403);
+            $lama = $this->mitraDitolak($terkini);
+            abort_unless($lama !== null || $terkini->role === User::ROLE_WISATAWAN, 403);
 
-            $mitra = Mitra::create([
+            $isi = [
                 'nama' => $data['nama'],
-                'slug' => $this->uniqueSlug($data['nama']),
                 'email' => $data['email'],
                 'telepon' => $data['telepon'] ?: null,
                 'alamat' => $data['alamat'] ?: null,
                 'deskripsi' => $data['deskripsi'] ?: null,
-                'logo' => $this->logo?->store('mitra-logo', 'public'),
-                // status ('pending') dan persentase_komisi (10%) memakai default migrasi.
-            ]);
+            ];
 
-            // Satu mitra = satu destinasi. Nonaktif dulu: baru tampil di katalog setelah
-            // admin menyetujui mitra (lihat VerifikasiMitra::setujui).
-            $destinasi = Destinasi::create([
-                'tenant_id' => $mitra->id,
+            if ($this->logo) {
+                $isi['logo'] = $this->logo->store('mitra-logo', 'public');
+            }
+
+            if ($lama) {
+                // Ajukan ulang: pakai mitra yang sama, kembali ke antrean verifikasi.
+                $lama->fill($isi)->forceFill([
+                    'status' => Mitra::STATUS_PENDING,
+                    'alasan_penolakan' => null,
+                    'ditinjau_pada' => null,
+                    'ditinjau_oleh' => null,
+                ])->save();
+                $mitra = $lama;
+            } else {
+                // status ('pending') dan persentase_komisi memakai default migrasi.
+                $mitra = Mitra::create($isi + ['slug' => $this->uniqueSlug($data['nama'])]);
+            }
+
+            // Satu mitra = satu destinasi, nonaktif sampai disetujui admin.
+            $isiDestinasi = [
                 'nama' => $data['nama'],
-                'slug' => $this->uniqueSlugDestinasi($data['nama']),
                 'deskripsi' => $data['deskripsi'] ?: null,
                 'alamat' => $data['alamat'] ?: null,
-                'status' => Destinasi::STATUS_NONAKTIF,
-            ]);
+            ];
+            $destinasi = Destinasi::where('tenant_id', $mitra->id)->first();
 
-            // Tautkan mitra -> destinasi. Halaman Paket & Tiket membaca tabel ini;
-            // tanpa baris ini dropdown destinasi mitra baru kosong.
-            DB::table('mitra_destinasi')->insert([
-                'mitra_id' => $mitra->id,
-                'destinasi_id' => $destinasi->id,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
+            if ($destinasi) {
+                $destinasi->update($isiDestinasi);
+            } else {
+                $destinasi = Destinasi::create($isiDestinasi + [
+                    'tenant_id' => $mitra->id,
+                    'slug' => $this->uniqueSlugDestinasi($data['nama']),
+                    'status' => Destinasi::STATUS_NONAKTIF,
+                ]);
+            }
+
+            // Halaman Paket & Tiket membaca tabel tautan ini.
+            $tautan = ['mitra_id' => $mitra->id, 'destinasi_id' => $destinasi->id];
+
+            if (! DB::table('mitra_destinasi')->where($tautan)->exists()) {
+                DB::table('mitra_destinasi')->insert($tautan + ['created_at' => now(), 'updated_at' => now()]);
+            }
 
             if ($this->fotoDestinasi) {
+                GambarDestinasi::where('destinasi_id', $destinasi->id)->update(['is_sampul' => false]);
                 GambarDestinasi::create([
                     'destinasi_id' => $destinasi->id,
                     'path' => $this->fotoDestinasi->store('destinasi', 'public'),
@@ -111,15 +150,14 @@ new #[Layout('layouts::auth', ['lebar' => 'max-w-2xl']), Title('Daftar Mitra')] 
                 ]);
             }
 
-            // role & tenant_id tidak fillable: diisi server dengan forceFill, bukan dari input.
+            // role & tenant_id tidak fillable: diisi server, bukan dari input.
             $terkini->forceFill([
                 'role' => User::ROLE_MITRA,
                 'tenant_id' => $mitra->id,
             ])->save();
         });
 
-        // Status mitra awalnya "pending": portal mitra baru terbuka setelah admin menyetujui,
-        // jadi pemohon dikembalikan ke dashboard wisatawan (bukan ke /mitra/dashboard = 403).
+        // Portal mitra baru terbuka setelah disetujui, jadi kembali ke dashboard wisatawan.
         session()->flash('status', 'Pendaftaran mitra terkirim. Mohon tunggu verifikasi admin. Tombol "Kelola Mitra" akan muncul otomatis setelah disetujui.');
 
         $this->redirectRoute('dashboard');

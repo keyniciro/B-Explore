@@ -585,8 +585,8 @@ new #[Layout('layouts::portal'), Title('Dashboard')] class extends Component {
             </div>
         @elseif ($statusMitra === \App\Models\Mitra::STATUS_DITOLAK)
             <div wire:key="mitra-ditolak" class="rounded-xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-900" data-test="mitra-ditolak-notice">
-                <h2 class="font-semibold">Pengajuan mitra {{ $akun->mitra->nama }} ditolak</h2>
                 <p class="mt-1">Alasan: {{ $akun->mitra->alasan_penolakan ?: 'Tidak ada alasan yang dicantumkan.' }}</p>
+                <a href="{{ route('mitra.daftar') }}" class="mt-3 inline-block rounded-lg bg-rose-700 px-4 py-2 font-medium text-white hover:bg-rose-800" data-test="ajukan-ulang-link">Ajukan ulang</a>
             </div>
         @elseif ($statusMitra !== null)
             <div wire:key="mitra-nonaktif" class="rounded-xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900" data-test="mitra-nonaktif-notice">

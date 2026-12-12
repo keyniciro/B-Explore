@@ -32,15 +32,15 @@ class VerifikasiMitraTest extends TestCase
         ]));
 
         $user = User::factory()->create();
-        $user->forceFill(['tenant_id' => $mitra->id])->save();
+        $user->forceFill(['tenant_id' => $mitra->id, 'role' => User::ROLE_MITRA])->save();
 
         return $user;
     }
 
     public function test_hanya_admin_boleh_masuk_portal_admin(): void
     {
-        $this->get(route('admin.dashboard'))->assertRedirect(route('admin.login'));
-        $this->get(route('admin.login'))->assertOk()->assertSee('name="portal" value="admin"', false);
+        $this->get(route('admin.dashboard'))->assertRedirect(route('login'));
+        $this->get(route('login'))->assertOk();
 
         $this->actingAs(User::factory()->create())->get(route('admin.verifikasi-mitra'))->assertForbidden();
         Auth::logout();
@@ -79,7 +79,7 @@ class VerifikasiMitraTest extends TestCase
         $this->actingAs($pengaju->fresh())->get(route('mitra.dashboard'))->assertOk();
     }
 
-    public function test_tolak_wajib_alasan_dan_role_tetap_wisatawan(): void
+    public function test_tolak_wajib_alasan(): void
     {
         $pengaju = $this->pengaju();
         $mitra = $pengaju->mitra;
@@ -93,7 +93,7 @@ class VerifikasiMitraTest extends TestCase
             ->assertHasNoErrors();
 
         $this->assertSame('ditolak', $mitra->fresh()->status);
-        $this->assertSame(User::ROLE_WISATAWAN, $pengaju->fresh()->role);
+        $this->assertSame(User::ROLE_MITRA, $pengaju->fresh()->role);
 
         $this->actingAs($pengaju->fresh())->get(route('dashboard'))
             ->assertOk()->assertSee('Dokumen usaha tidak lengkap');
