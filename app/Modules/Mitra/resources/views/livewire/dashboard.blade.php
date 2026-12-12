@@ -2,6 +2,7 @@
 
 use App\Models\ItemPesanan;
 use App\Models\PesananMitra;
+use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -17,11 +18,27 @@ new #[Layout('layouts::portal'), Title('Dashboard Mitra')] class extends Compone
 
     public string $sampaiTanggal = '';
 
-    /** Peta transisi status yang sah (state machine) */
-    private const ALUR_STATUS = [
-        PesananMitra::STATUS_MENUNGGU => PesananMitra::STATUS_DIPROSES,
-        PesananMitra::STATUS_DIPROSES => PesananMitra::STATUS_SELESAI,
-    ];
+        /** Kode pesanan yang dicari di loket (mengabaikan filter status & tanggal). */
+    public string $cari = '';
+
+    /** Hasil aksi centang / batalkan, tampil sebagai banner. */
+    public ?string $pesan = null;
+
+    public string $pesanTipe = 'sukses';
+
+    public function updatedCari(): void
+    {
+        $this->pesan = null;
+    }
+
+    public function booted(): void
+    {
+        // Aksi Livewire tidak melewati middleware route: cek ulang peran di setiap request.
+        /** @var User|null $user */
+        $user = Auth::user();
+
+        abort_unless($user?->hasRole(User::ROLE_MITRA), 403);
+    }
 
     public function resetFilterTanggal(): void
     {
@@ -100,18 +117,27 @@ new #[Layout('layouts::portal'), Title('Dashboard Mitra')] class extends Compone
         ];
     }
 
-    #[Computed]
+        #[Computed]
     public function daftarPesanan()
     {
+        $kode = trim($this->cari);
+        $kodeLike = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $kode);
+
         return PesananMitra::query()
             ->with(['pesanan.pengguna', 'item'])
             ->where('tenant_id', $this->mitra->id)
             ->when(
-                $this->filterStatus !== 'semua',
-                fn ($q) => $q->where('status', $this->filterStatus)
+                $kode !== '',
+                // Mode loket: kode dicari di semua status & tanggal.
+                fn ($q) => $q->whereHas(
+                    'pesanan',
+                    fn ($p) => $p->where('nomor_pesanan', 'like', '%'.$kodeLike.'%')
+                ),
+                fn ($q) => $q
+                    ->when($this->filterStatus !== 'semua', fn ($w) => $w->where('status', $this->filterStatus))
+                    ->when($this->dariTanggal !== '', fn ($w) => $w->whereDate('created_at', '>=', $this->dariTanggal))
+                    ->when($this->sampaiTanggal !== '', fn ($w) => $w->whereDate('created_at', '<=', $this->sampaiTanggal))
             )
-            ->when($this->dariTanggal !== '', fn ($q) => $q->whereDate('created_at', '>=', $this->dariTanggal))
-            ->when($this->sampaiTanggal !== '', fn ($q) => $q->whereDate('created_at', '<=', $this->sampaiTanggal))
             ->latest()
             ->get();
     }
@@ -134,80 +160,150 @@ new #[Layout('layouts::portal'), Title('Dashboard Mitra')] class extends Compone
             ->get();
     }
 
-    public function lanjutkanStatus(int $pesananMitraId): void
+        /** Loket: pengunjung menukar tiket -> pesanan dicentang selesai, nominal bersih masuk dompet. */
+    public function centang(int $pesananMitraId): void
     {
         $tenantId = $this->mitra->id;
 
-        DB::transaction(function () use ($pesananMitraId, $tenantId): void {
-            $pesananMitra = PesananMitra::query()
+        [$tipe, $teks] = DB::transaction(function () use ($pesananMitraId, $tenantId): array {
+            $pm = PesananMitra::query()
                 ->with('pesanan')
                 ->where('tenant_id', $tenantId)
                 ->lockForUpdate()
                 ->findOrFail($pesananMitraId);
 
-            $statusBerikutnya = self::ALUR_STATUS[$pesananMitra->status] ?? null;
+            $nomor = $pm->pesanan?->nomor_pesanan ?? ('#'.$pm->pesanan_id);
 
-            if ($statusBerikutnya === null) {
-                return;
+            // Dicek di dalam kunci baris: layar lama atau klik ganda tidak bisa
+            // mencentang kode yang sama dua kali.
+            if (! in_array($pm->status, [PesananMitra::STATUS_MENUNGGU, PesananMitra::STATUS_DIPROSES], true)) {
+                return ['gagal', "Pesanan {$nomor} sudah berstatus {$pm->status}. Tidak bisa dicentang lagi."];
             }
 
-            $pesananMitra->update([
-                'status' => $statusBerikutnya,
-            ]);
+            $pm->update(['status' => PesananMitra::STATUS_SELESAI]);
 
-            // Jika pesanan selesai, masukkan nominal bersih (setelah potong komisi) ke dompet mitra
-            if ($statusBerikutnya === PesananMitra::STATUS_SELESAI) {
-                $sudahDikreditkan = DB::table('transaksi_dompet')
+            if (! $this->sudahDikreditkan($pm->id, $tenantId)) {
+                $dompet = DB::table('dompet_mitra')
                     ->where('tenant_id', $tenantId)
-                    ->where('pesanan_mitra_id', $pesananMitra->id)
-                    ->where('tipe', 'kredit')
-                    ->exists();
+                    ->lockForUpdate()
+                    ->first();
 
-                if (! $sudahDikreditkan) {
-                    $dompet = DB::table('dompet_mitra')
-                        ->where('tenant_id', $tenantId)
-                        ->lockForUpdate()
-                        ->first();
-
-                    if (! $dompet) {
-                        DB::table('dompet_mitra')->insert([
-                            'tenant_id' => $tenantId,
-                            'saldo' => 0,
-                            'created_at' => now(),
-                            'updated_at' => now(),
-                        ]);
-                        $saldoSebelum = 0;
-                    } else {
-                        $saldoSebelum = (int) $dompet->saldo;
-                    }
-
-                    $nominalMasuk = (int) $pesananMitra->nominal_diterima_mitra;
-                    $saldoSetelah = $saldoSebelum + $nominalMasuk;
-
-                    DB::table('dompet_mitra')
-                        ->where('tenant_id', $tenantId)
-                        ->update([
-                            'saldo' => $saldoSetelah,
-                            'updated_at' => now(),
-                        ]);
-
-                    $nomorRef = $pesananMitra->pesanan?->nomor_pesanan ?? ('#' . $pesananMitra->pesanan_id);
-
-                    DB::table('transaksi_dompet')->insert([
+                if (! $dompet) {
+                    DB::table('dompet_mitra')->insert([
                         'tenant_id' => $tenantId,
-                        'tipe' => 'kredit',
-                        'jumlah' => $nominalMasuk,
-                        'saldo_setelah' => $saldoSetelah,
-                        'keterangan' => "Hasil penjualan bersih pesanan {$nomorRef} (dipotong komisi Rp " . number_format($pesananMitra->nominal_komisi, 0, ',', '.') . ')',
-                        'pesanan_mitra_id' => $pesananMitra->id,
-                        'pencairan_id' => null,
+                        'saldo' => 0,
                         'created_at' => now(),
                         'updated_at' => now(),
                     ]);
+                    $saldoSebelum = 0;
+                } else {
+                    $saldoSebelum = (int) $dompet->saldo;
                 }
+
+                $nominal = (int) $pm->nominal_diterima_mitra;
+                $saldoSetelah = $saldoSebelum + $nominal;
+
+                DB::table('dompet_mitra')
+                    ->where('tenant_id', $tenantId)
+                    ->update(['saldo' => $saldoSetelah, 'updated_at' => now()]);
+
+                DB::table('transaksi_dompet')->insert([
+                    'tenant_id' => $tenantId,
+                    'tipe' => 'kredit',
+                    'jumlah' => $nominal,
+                    'saldo_setelah' => $saldoSetelah,
+                    'keterangan' => "Hasil penjualan bersih pesanan {$nomor} (dipotong komisi Rp ".number_format($pm->nominal_komisi, 0, ',', '.').')',
+                    'pesanan_mitra_id' => $pm->id,
+                    'pencairan_id' => null,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
             }
+
+            return ['sukses', "Pesanan {$nomor} dicentang: tiket sudah ditukar."];
         });
 
+        $this->pesan = $teks;
+        $this->pesanTipe = $tipe;
+        $this->segarkan();
+    }
+
+    /** Koreksi salah pencet: selesai -> menunggu, saldo dompet yang tadi masuk ditarik lagi. */
+    public function batalkanCentang(int $pesananMitraId): void
+    {
+        $tenantId = $this->mitra->id;
+
+        [$tipe, $teks] = DB::transaction(function () use ($pesananMitraId, $tenantId): array {
+            $pm = PesananMitra::query()
+                ->with('pesanan')
+                ->where('tenant_id', $tenantId)
+                ->lockForUpdate()
+                ->findOrFail($pesananMitraId);
+
+            $nomor = $pm->pesanan?->nomor_pesanan ?? ('#'.$pm->pesanan_id);
+
+            if ($pm->status !== PesananMitra::STATUS_SELESAI) {
+                return ['gagal', "Pesanan {$nomor} tidak berstatus selesai, jadi tidak ada yang dibatalkan."];
+            }
+
+            if ($this->sudahDikreditkan($pm->id, $tenantId)) {
+                $nominal = (int) $pm->nominal_diterima_mitra;
+
+                $dompet = DB::table('dompet_mitra')
+                    ->where('tenant_id', $tenantId)
+                    ->lockForUpdate()
+                    ->first();
+
+                $saldoSebelum = (int) ($dompet->saldo ?? 0);
+
+                // Saldo tidak boleh minus (mis. sebagian sudah dicairkan): tolak, status tetap selesai.
+                if ($saldoSebelum < $nominal) {
+                    return ['gagal', "Pesanan {$nomor} tidak bisa dibatalkan: saldo dompet (Rp ".number_format($saldoSebelum, 0, ',', '.').') lebih kecil dari Rp '.number_format($nominal, 0, ',', '.').' yang sudah dikreditkan. Hubungi admin.'];
+                }
+
+                $saldoSetelah = $saldoSebelum - $nominal;
+
+                DB::table('dompet_mitra')
+                    ->where('tenant_id', $tenantId)
+                    ->update(['saldo' => $saldoSetelah, 'updated_at' => now()]);
+
+                DB::table('transaksi_dompet')->insert([
+                    'tenant_id' => $tenantId,
+                    'tipe' => 'debit',
+                    'jumlah' => $nominal,
+                    'saldo_setelah' => $saldoSetelah,
+                    'keterangan' => "Koreksi: centang pesanan {$nomor} dibatalkan",
+                    'pesanan_mitra_id' => $pm->id,
+                    'pencairan_id' => null,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            }
+
+            $pm->update(['status' => PesananMitra::STATUS_MENUNGGU]);
+
+            return ['sukses', "Centang pesanan {$nomor} dibatalkan. Status kembali ke Menunggu."];
+        });
+
+        $this->pesan = $teks;
+        $this->pesanTipe = $tipe;
+        $this->segarkan();
+    }
+
+    /** True bila nominal pesanan ini sedang tercatat di dompet (total kredit dikurangi debit > 0). */
+    private function sudahDikreditkan(int $pesananMitraId, int $tenantId): bool
+    {
+        $total = fn (string $tipe): int => (int) DB::table('transaksi_dompet')
+            ->where('tenant_id', $tenantId)
+            ->where('pesanan_mitra_id', $pesananMitraId)
+            ->where('tipe', $tipe)
+            ->sum('jumlah');
+
+        return ($total('kredit') - $total('debit')) > 0;
+    }
+
+    private function segarkan(): void
+    {
         unset($this->ringkasan, $this->daftarPesanan, $this->saldoDompet, $this->riwayatDompet, $this->grafikPendapatan);
     }
 }; ?>
@@ -264,7 +360,7 @@ new #[Layout('layouts::portal'), Title('Dashboard Mitra')] class extends Compone
         <div class="rounded-xl bg-white border border-gray-200 p-5">
             <p class="text-sm text-gray-500">Total pesanan masuk</p>
             <p class="mt-1 text-3xl font-bold text-gray-900">{{ number_format($r['pesanan_masuk'], 0, ',', '.') }}</p>
-            <p class="mt-1 text-xs text-amber-700">{{ $r['menunggu'] }} perlu diproses</p>
+            <p class="mt-1 text-xs text-amber-700">{{ $r['menunggu'] }} menunggu dicentang</p>
         </div>
 
         <div class="rounded-xl bg-white border border-gray-200 p-5">
@@ -329,14 +425,21 @@ new #[Layout('layouts::portal'), Title('Dashboard Mitra')] class extends Compone
 
     {{-- Daftar Pesanan Masuk & Kontrol Status --}}
     <div class="rounded-xl bg-white border border-gray-200 p-5 space-y-4">
+                {{-- Banner hasil aksi centang / batalkan --}}
+        @if ($pesan)
+            <div class="rounded-lg border px-4 py-3 text-sm {{ $pesanTipe === 'sukses' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-800' }}">
+                {{ $pesan }}
+            </div>
+        @endif
+
         <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
                 <h2 class="text-lg font-semibold text-gray-900">Pesanan Masuk</h2>
-                <p class="text-xs text-gray-500">Kelola alur pesanan wisatawan dari menunggu hingga selesai.</p>
+                <p class="text-xs text-gray-500">Cari kode pesanan pengunjung, lalu centang Selesai saat tiket ditukar di loket.</p>
             </div>
 
             <div class="flex flex-wrap gap-1.5 text-xs">
-                @foreach (['semua' => 'Semua', 'menunggu' => 'Menunggu', 'diproses' => 'Diproses', 'selesai' => 'Selesai', 'dibatalkan' => 'Dibatalkan'] as $kode => $label)
+                @foreach (['semua' => 'Semua', 'menunggu' => 'Menunggu', 'selesai' => 'Selesai'] as $kode => $label)
                     <button type="button"
                             wire:click="$set('filterStatus', '{{ $kode }}')"
                             class="rounded-lg px-3 py-1.5 font-medium transition {{ $filterStatus === $kode ? 'bg-emerald-700 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200' }}">
@@ -346,9 +449,18 @@ new #[Layout('layouts::portal'), Title('Dashboard Mitra')] class extends Compone
             </div>
         </div>
 
+        <div>
+            <input type="text" wire:model.live.debounce.300ms="cari" autocomplete="off"
+                    placeholder="Cari kode pesanan, contoh: BEX-20261212-LQJD3F"
+                    class="w-full rounded-lg border-gray-300 text-sm focus:border-emerald-600 focus:ring-emerald-600">
+            @if (trim($cari) !== '')
+                <p class="mt-1 text-[11px] text-gray-400">Pencarian mencakup semua status dan tanggal.</p>
+            @endif
+        </div>
+
         @if ($this->daftarPesanan->isEmpty())
             <div class="rounded-lg border border-dashed border-gray-200 p-8 text-center text-sm text-gray-500">
-                Belum ada pesanan masuk pada filter ini.
+                {{ trim($cari) !== '' ? 'Kode pesanan tidak ditemukan. Periksa lagi kodenya.' : 'Belum ada pesanan masuk pada filter ini.' }}
             </div>
         @else
             <div class="overflow-x-auto">
@@ -408,20 +520,21 @@ new #[Layout('layouts::portal'), Title('Dashboard Mitra')] class extends Compone
                                     </span>
                                 </td>
 
-                                <td class="py-3.5 text-right">
-                                    @if ($pm->status === 'menunggu')
+                                                                <td class="py-3.5 text-right">
+                                    @if (in_array($pm->status, ['menunggu', 'diproses'], true))
                                         <button type="button"
-                                                wire:click="lanjutkanStatus({{ $pm->id }})"
-                                                wire:loading.attr="disabled"
-                                                class="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700">
-                                            Proses Pesanan
-                                        </button>
-                                    @elseif ($pm->status === 'diproses')
-                                        <button type="button"
-                                                wire:click="lanjutkanStatus({{ $pm->id }})"
+                                                wire:click="centang({{ $pm->id }})"
                                                 wire:loading.attr="disabled"
                                                 class="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800">
-                                            Tandai Selesai
+                                            Selesai
+                                        </button>
+                                    @elseif ($pm->status === 'selesai')
+                                        <button type="button"
+                                                wire:click="batalkanCentang({{ $pm->id }})"
+                                                wire:confirm="Batalkan centang pesanan {{ $pm->pesanan?->nomor_pesanan }}? Status kembali ke Menunggu dan saldo dompet dikurangi."
+                                                wire:loading.attr="disabled"
+                                                class="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-rose-700">
+                                            Batalkan Centang
                                         </button>
                                     @else
                                         <span class="text-xs text-gray-400">-</span>

@@ -93,6 +93,15 @@ new #[Layout('layouts::auth', ['lebar' => 'max-w-2xl']), Title('Daftar Mitra')] 
                 'status' => Destinasi::STATUS_NONAKTIF,
             ]);
 
+            // Tautkan mitra -> destinasi. Halaman Paket & Tiket membaca tabel ini;
+            // tanpa baris ini dropdown destinasi mitra baru kosong.
+            DB::table('mitra_destinasi')->insert([
+                'mitra_id' => $mitra->id,
+                'destinasi_id' => $destinasi->id,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
             if ($this->fotoDestinasi) {
                 GambarDestinasi::create([
                     'destinasi_id' => $destinasi->id,

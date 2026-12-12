@@ -320,11 +320,11 @@ class PortalAuthTest extends TestCase
     {
         $this->actingAs($this->wisatawan())->get(route('dashboard'))
             ->assertSee('data-test="daftar-mitra-link"', false)
-            ->assertDontSee('data-test="kelola-mitra-button"', false);
+            ->assertDontSee('data-test="kelola-mitra-link"', false);
         Auth::logout();
 
         $this->actingAs($this->mitra())->get(route('dashboard'))
-            ->assertSee('data-test="kelola-mitra-button"', false)
+            ->assertSee('data-test="kelola-mitra-link"', false)
             ->assertDontSee('data-test="daftar-mitra-link"', false);
     }
 

@@ -35,7 +35,10 @@ new #[Layout('layouts::portal'), Title('Jenis Tiket')] class extends Component {
 
     public function booted(): void
     {
-        abort_unless(Auth::user()?->hasRole(User::ROLE_MITRA), 403);
+        /** @var User|null $user */
+        $user = Auth::user();
+
+        abort_unless($user?->hasRole(User::ROLE_MITRA), 403);
     }
 
     private function mitraId(): int
@@ -194,7 +197,7 @@ new #[Layout('layouts::portal'), Title('Jenis Tiket')] class extends Component {
 }; ?>
 
 <div>
-    @include('mitra::partials.kelola-nav')
+    @include('mitra::partials.kelola-nav', ['menuAktif' => 'mitra.kelola.tiket'])
 
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-2xl font-bold text-gray-900">Jenis Tiket</h1>

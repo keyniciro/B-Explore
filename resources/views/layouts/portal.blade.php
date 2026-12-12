@@ -36,8 +36,17 @@
 
             <div class="flex items-center gap-4">
                 @if ($adalahAdmin)
-                    <a href="{{ route('admin.dashboard') }}" class="text-sm text-gray-600 hover:text-emerald-700">Dashboard</a>
-                    <a href="{{ route('admin.verifikasi-mitra') }}" class="text-sm font-medium text-emerald-700 hover:underline" data-test="verifikasi-mitra-link">Verifikasi Mitra</a>
+                    @php
+                        $dashAdminAktif = request()->routeIs('admin.dashboard');
+                        $verifAdminAktif = request()->routeIs('admin.verifikasi-mitra*');
+                    @endphp
+                    <a href="{{ route('admin.dashboard') }}"
+                    @if ($dashAdminAktif) aria-current="page" @endif
+                    class="rounded-full px-3 py-1 text-sm transition {{ $dashAdminAktif ? 'bg-emerald-700 font-semibold text-white shadow-sm hover:bg-emerald-800' : 'text-gray-600 hover:bg-emerald-50 hover:text-emerald-700' }}">Dashboard</a>
+                    <a href="{{ route('admin.verifikasi-mitra') }}"
+                    @if ($verifAdminAktif) aria-current="page" @endif
+                    class="rounded-full px-3 py-1 text-sm transition {{ $verifAdminAktif ? 'bg-emerald-700 font-semibold text-white shadow-sm hover:bg-emerald-800' : 'text-gray-600 hover:bg-emerald-50 hover:text-emerald-700' }}"
+                    data-test="verifikasi-mitra-link">Verifikasi Mitra</a>
                 @else
                     <a href="{{ route('dashboard') }}"
                     @if (request()->routeIs('dashboard', 'tentang-kami')) aria-current="page" @endif
