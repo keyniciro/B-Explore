@@ -16,16 +16,17 @@ use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 /**
- * Checkout keranjang -> pesanan. Semua dalam SATU transaksi database:
- * pesanan -> pesanan_mitra (dipecah per mitra, komisi di-snapshot) -> item_pesanan,
- * catatan pembayaran, kuota jadwal terpotong, lalu keranjang dikosongkan.
+ * Checkout keranjang -> pesanan berstatus MENUNGGU PEMBAYARAN. Semua dalam SATU transaksi
+ * database: pesanan -> pesanan_mitra (dipecah per mitra, komisi di-snapshot) -> item_pesanan,
+ * catatan pembayaran (menunggu, dengan batas waktu bayar), kuota jadwal terpotong (menahan
+ * kuota), lalu keranjang dikosongkan.
  *
- * Pembayaran masih SIMULASI (langsung berhasil, metode 'simulasi') sampai payment
- * gateway dipasang. Saldo dompet mitra belum dikredit (fase payment sungguhan).
+ * Pesanan baru menjadi lunas lewat Midtrans (lihat Support\Pembayaran). Selama belum lunas,
+ * bagian mitra tidak terlihat di dashboard mitra (scope 'lunas' di PesananMitra).
  */
 class CheckoutService
 {
-    public const METODE_SIMULASI = 'simulasi';
+    public const METODE_MIDTRANS = 'midtrans';
 
     public function __construct(private readonly TouristCartService $cart) {}
 
@@ -61,11 +62,10 @@ class CheckoutService
             $pesanan = Pesanan::create([
                 'nomor_pesanan' => $this->nomorPesanan(),
                 'pengguna_id' => $user->id,
-                'status' => Pesanan::STATUS_DIBAYAR,
+                'status' => Pesanan::STATUS_MENUNGGU_PEMBAYARAN,
                 'subtotal' => $view->subtotal,
                 'biaya_layanan' => 0,
                 'total_bayar' => $view->subtotal,
-                'dibayar_pada' => now(),
             ]);
 
             foreach ($perMitra as $tenantId => $lines) {
@@ -110,17 +110,22 @@ class CheckoutService
 
             Pembayaran::create([
                 'pesanan_id' => $pesanan->id,
-                'metode' => self::METODE_SIMULASI,
-                'referensi' => 'SIM-'.$pesanan->nomor_pesanan,
+                'metode' => self::METODE_MIDTRANS,
+                'referensi' => $pesanan->nomor_pesanan,
                 'jumlah_bayar' => $view->subtotal,
-                'status' => Pembayaran::STATUS_BERHASIL,
-                'dibayar_pada' => now(),
+                'status' => Pembayaran::STATUS_MENUNGGU,
+                'kedaluwarsa_pada' => now()->addMinutes($this->batasBayarMenit()),
             ]);
 
             $this->cart->clear($user);
 
             return $pesanan;
         });
+    }
+
+    private function batasBayarMenit(): int
+    {
+        return max(1, (int) config('services.midtrans.expiry_menit', 60));
     }
 
     private function nomorPesanan(): string

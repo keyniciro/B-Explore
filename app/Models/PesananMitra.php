@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Support\Tenancy\MitraContext;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -21,6 +23,28 @@ class PesananMitra extends Model
     public const STATUS_DIBATALKAN = 'dibatalkan';
 
     protected $table = 'pesanan_mitra';
+
+    /**
+     * Mitra hanya melihat dan memproses pesanan yang SUDAH LUNAS. Selama pembayaran belum
+     * selesai (atau pesanan batal / kedaluwarsa), bagian mitra tidak muncul di dashboard-nya
+     * dan tidak bisa dicentang. Context kosong (wisatawan, admin, sistem) tidak difilter.
+     */
+    protected static function booted(): void
+    {
+        static::addGlobalScope('lunas', function (Builder $query): void {
+            if (app(MitraContext::class)->idOrNull() === null) {
+                return;
+            }
+
+            $query->whereHas('pesanan', function (Builder $pesanan): void {
+                $pesanan->whereIn('status', [
+                    Pesanan::STATUS_DIBAYAR,
+                    Pesanan::STATUS_DIPROSES,
+                    Pesanan::STATUS_SELESAI,
+                ]);
+            });
+        });
+    }
 
     protected function casts(): array
     {

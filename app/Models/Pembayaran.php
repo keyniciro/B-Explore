@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['pesanan_id', 'metode', 'referensi', 'jumlah_bayar', 'status', 'bukti_pembayaran', 'dibayar_pada'])]
+#[Fillable(['pesanan_id', 'metode', 'referensi', 'snap_token', 'snap_redirect_url', 'jumlah_bayar', 'status', 'bukti_pembayaran', 'dibayar_pada', 'kedaluwarsa_pada'])]
 class Pembayaran extends Model
 {
     public const STATUS_MENUNGGU = 'menunggu';
@@ -24,6 +24,7 @@ class Pembayaran extends Model
         return [
             'jumlah_bayar' => 'integer',
             'dibayar_pada' => 'datetime',
+            'kedaluwarsa_pada' => 'datetime',
         ];
     }
 
