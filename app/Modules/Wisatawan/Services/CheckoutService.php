@@ -11,6 +11,7 @@ use App\Models\Pembayaran;
 use App\Models\Pesanan;
 use App\Models\PesananMitra;
 use App\Models\User;
+use App\Support\Keuangan\DompetService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -21,13 +22,18 @@ use InvalidArgumentException;
  * catatan pembayaran, kuota jadwal terpotong, lalu keranjang dikosongkan.
  *
  * Pembayaran masih SIMULASI (langsung berhasil, metode 'simulasi') sampai payment
- * gateway dipasang. Saldo dompet mitra belum dikredit (fase payment sungguhan).
+ * gateway dipasang. Begitu pembayaran berhasil, bagian mitra (nominal_diterima_mitra,
+ * sudah dipotong komisi) langsung dikreditkan ke dompet mitra di transaksi yang sama.
+ * Saat gateway sungguhan dipasang, panggilan kredit ini pindah ke callback "pembayaran berhasil".
  */
 class CheckoutService
 {
     public const METODE_SIMULASI = 'simulasi';
 
-    public function __construct(private readonly TouristCartService $cart) {}
+    public function __construct(
+        private readonly TouristCartService $cart,
+        private readonly DompetService $dompet,
+    ) {}
 
     /**
      * @throws InvalidArgumentException bila keranjang kosong / ada item bermasalah (pesan siap tampil)
@@ -68,6 +74,9 @@ class CheckoutService
                 'dibayar_pada' => now(),
             ]);
 
+            /** @var list<PesananMitra> $daftarPesananMitra */
+            $daftarPesananMitra = [];
+
             foreach ($perMitra as $tenantId => $lines) {
                 $subtotalMitra = (int) $lines->sum('lineTotal');
                 $persen = (float) ($mitra->get($tenantId)?->persentase_komisi ?? 0);
@@ -82,6 +91,7 @@ class CheckoutService
                     'nominal_komisi' => $komisi,
                     'nominal_diterima_mitra' => $subtotalMitra - $komisi,
                 ]);
+                $daftarPesananMitra[] = $pesananMitra;
 
                 foreach ($lines as $line) {
                     $isTiket = $line->itemType === 'ticket';
@@ -116,6 +126,11 @@ class CheckoutService
                 'status' => Pembayaran::STATUS_BERHASIL,
                 'dibayar_pada' => now(),
             ]);
+
+            // Dana masuk dompet mitra (idempoten per pesanan_mitra, satu transaksi dengan checkout).
+            foreach ($daftarPesananMitra as $pesananMitra) {
+                $this->dompet->kreditDariPesanan($pesananMitra);
+            }
 
             $this->cart->clear($user);
 

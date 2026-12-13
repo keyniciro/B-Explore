@@ -65,7 +65,7 @@ new #[Layout('layouts::portal'), Title('Paket Wisata')] class extends Component 
     {
         return $this->milikku()
             ->with(['kategori:id,nama', 'destinasi:id,nama'])
-            ->when($this->search !== '', fn ($q) => $q->where('nama', 'like', '%'.$this->search.'%'))
+            ->when($this->search !== '', fn($q) => $q->where('nama', 'like', '%' . $this->search . '%'))
             ->latest()
             ->paginate(10);
     }
@@ -73,7 +73,9 @@ new #[Layout('layouts::portal'), Title('Paket Wisata')] class extends Component 
     #[Computed]
     public function daftarKategori()
     {
-        return Kategori::query()->orderBy('nama')->get(['id', 'nama']);
+        return Kategori::query()
+            ->orderBy('nama')
+            ->get(['id', 'nama']);
     }
 
     /** Destinasi aktif yang ditautkan ke mitra ini (biasanya satu). */
@@ -102,7 +104,8 @@ new #[Layout('layouts::portal'), Title('Paket Wisata')] class extends Component 
             'status' => ['required', Rule::in(['aktif', 'nonaktif'])],
             'destinasi_ids' => ['required', 'array', 'min:1'],
             'destinasi_ids.*' => [
-                'integer', 'distinct',
+                'integer',
+                'distinct',
                 Rule::exists('destinasi', 'id')->where('status', 'aktif'),
                 // wajib destinasi yang ditautkan ke mitra ini (bukan destinasi mitra lain)
                 Rule::exists('mitra_destinasi', 'destinasi_id')->where('mitra_id', $this->mitraId()),
@@ -114,9 +117,13 @@ new #[Layout('layouts::portal'), Title('Paket Wisata')] class extends Component 
     protected function validationAttributes(): array
     {
         return [
-            'nama' => 'nama paket', 'kategori_id' => 'kategori', 'durasi_hari' => 'durasi hari',
-            'durasi_malam' => 'durasi malam', 'min_peserta' => 'minimal peserta',
-            'maks_peserta' => 'maksimal peserta', 'destinasi_ids' => 'destinasi',
+            'nama' => 'nama paket',
+            'kategori_id' => 'kategori',
+            'durasi_hari' => 'durasi hari',
+            'durasi_malam' => 'durasi malam',
+            'min_peserta' => 'minimal peserta',
+            'maks_peserta' => 'maksimal peserta',
+            'destinasi_ids' => 'destinasi',
         ];
     }
 
@@ -140,7 +147,7 @@ new #[Layout('layouts::portal'), Title('Paket Wisata')] class extends Component 
 
         DB::transaction(function () use ($data): void {
             if ($this->editingId === null) {
-                $paket = new PaketWisata;
+                $paket = new PaketWisata();
                 $paket->forceFill(['tenant_id' => $this->mitraId(), 'slug' => $this->slugUnik($data['nama'])]);
             } else {
                 $paket = $this->milikku()->findOrFail($this->editingId);
@@ -181,7 +188,7 @@ new #[Layout('layouts::portal'), Title('Paket Wisata')] class extends Component 
         $this->min_peserta = $paket->min_peserta;
         $this->maks_peserta = $paket->maks_peserta;
         $this->status = $paket->status;
-        $this->destinasi_ids = $paket->destinasi->pluck('id')->map(fn ($v) => (int) $v)->all();
+        $this->destinasi_ids = $paket->destinasi->pluck('id')->map(fn($v) => (int) $v)->all();
         $this->formTerbuka = true;
     }
 
@@ -208,10 +215,7 @@ new #[Layout('layouts::portal'), Title('Paket Wisata')] class extends Component 
 
     private function resetForm(): void
     {
-        $this->reset([
-            'editingId', 'nama', 'kategori_id', 'deskripsi', 'durasi_hari', 'durasi_malam',
-            'harga', 'min_peserta', 'maks_peserta', 'status', 'destinasi_ids',
-        ]);
+        $this->reset(['editingId', 'nama', 'kategori_id', 'deskripsi', 'durasi_hari', 'durasi_malam', 'harga', 'min_peserta', 'maks_peserta', 'status', 'destinasi_ids']);
         $this->resetValidation();
     }
 
@@ -223,7 +227,7 @@ new #[Layout('layouts::portal'), Title('Paket Wisata')] class extends Component 
         $i = 1;
 
         while ($this->milikku()->where('slug', $slug)->exists()) {
-            $slug = $dasar.'-'.(++$i);
+            $slug = $dasar . '-' . ++$i;
         }
 
         return $slug;
@@ -236,7 +240,7 @@ new #[Layout('layouts::portal'), Title('Paket Wisata')] class extends Component 
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-2xl font-bold text-gray-900">Paket Wisata</h1>
         <button type="button" wire:click="tambah" data-test="tambah-paket"
-                class="rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium px-4 py-2 cursor-pointer">
+            class="rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium px-4 py-2 cursor-pointer">
             + Tambah Paket
         </button>
     </div>
@@ -248,7 +252,8 @@ new #[Layout('layouts::portal'), Title('Paket Wisata')] class extends Component 
     @endif
 
     @if ($formTerbuka)
-        <form wire:submit="simpan" class="mb-8 space-y-4 rounded-xl bg-white border border-gray-200 p-6" data-test="form-paket">
+        <form wire:submit="simpan" class="mb-8 space-y-4 rounded-xl bg-white border border-gray-200 p-6"
+            data-test="form-paket">
             <h2 class="font-semibold text-gray-900">{{ $editingId ? 'Ubah Paket' : 'Paket Baru' }}</h2>
 
             <x-explore.field label="Nama Paket" name="nama" wire:model="nama" required />
@@ -256,31 +261,38 @@ new #[Layout('layouts::portal'), Title('Paket Wisata')] class extends Component 
             <div>
                 <label for="kategori_id" class="block text-sm text-gray-600 mb-1">Kategori</label>
                 <select id="kategori_id" wire:model="kategori_id"
-                        class="w-full rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    class="w-full rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
                     <option value="">— Tanpa kategori —</option>
                     @foreach ($this->daftarKategori as $k)
                         <option value="{{ $k->id }}">{{ $k->nama }}</option>
                     @endforeach
                 </select>
-                @error('kategori_id') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                @error('kategori_id')
+                    <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+                @enderror
             </div>
 
             <x-explore.field label="Deskripsi" name="deskripsi" type="textarea" wire:model="deskripsi" />
 
             <div class="grid gap-4 sm:grid-cols-2">
-                <x-explore.field label="Durasi (hari)" name="durasi_hari" type="number" min="1" wire:model="durasi_hari" required />
-                <x-explore.field label="Durasi (malam)" name="durasi_malam" type="number" min="0" wire:model="durasi_malam" required />
-                <x-explore.field label="Harga per peserta (Rp)" name="harga" type="number" min="0" wire:model="harga" required />
+                <x-explore.field label="Durasi (hari)" name="durasi_hari" type="number" min="1"
+                    wire:model="durasi_hari" required />
+                <x-explore.field label="Durasi (malam)" name="durasi_malam" type="number" min="0"
+                    wire:model="durasi_malam" required />
+                <x-explore.field label="Harga per peserta (Rp)" name="harga" type="number" min="0"
+                    wire:model="harga" required />
                 <div>
                     <label for="status" class="block text-sm text-gray-600 mb-1">Status</label>
                     <select id="status" wire:model="status"
-                            class="w-full rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        class="w-full rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
                         <option value="aktif">Aktif</option>
                         <option value="nonaktif">Nonaktif</option>
                     </select>
                 </div>
-                <x-explore.field label="Minimal peserta" name="min_peserta" type="number" min="1" wire:model="min_peserta" required />
-                <x-explore.field label="Maksimal peserta (opsional)" name="maks_peserta" type="number" min="1" wire:model="maks_peserta" />
+                <x-explore.field label="Minimal peserta" name="min_peserta" type="number" min="1"
+                    wire:model="min_peserta" required />
+                <x-explore.field label="Maksimal peserta (opsional)" name="maks_peserta" type="number" min="1"
+                    wire:model="maks_peserta" />
             </div>
 
             @if ($this->destinasiSaya->count() === 1)
@@ -289,29 +301,38 @@ new #[Layout('layouts::portal'), Title('Paket Wisata')] class extends Component 
                 </p>
             @elseif ($this->destinasiSaya->count() > 1)
                 <fieldset>
-                    <legend class="block text-sm text-gray-600 mb-1">Destinasi dalam paket (urut sesuai pilihan)</legend>
-                    <div class="grid gap-2 sm:grid-cols-2 rounded-lg border {{ $errors->has('destinasi_ids') ? 'border-red-400' : 'border-gray-300' }} p-3">
+                    <legend class="block text-sm text-gray-600 mb-1">Destinasi dalam paket (urut sesuai pilihan)
+                    </legend>
+                    <div
+                        class="grid gap-2 sm:grid-cols-2 rounded-lg border {{ $errors->has('destinasi_ids') ? 'border-red-400' : 'border-gray-300' }} p-3">
                         @foreach ($this->destinasiSaya as $d)
                             <label class="flex items-center gap-2 text-sm">
-                                <input type="checkbox" value="{{ $d->id }}" wire:model="destinasi_ids" class="rounded border-gray-300">
+                                <input type="checkbox" value="{{ $d->id }}" wire:model="destinasi_ids"
+                                    class="rounded border-gray-300">
                                 {{ $d->nama }}
                             </label>
                         @endforeach
                     </div>
                 </fieldset>
             @endif
-            @error('destinasi_ids') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
-            @error('destinasi_ids.*') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+            @error('destinasi_ids')
+                <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+            @enderror
+            @error('destinasi_ids.*')
+                <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+            @enderror
 
             <div class="flex gap-3">
-                <x-explore.button class="!w-auto px-6" wire:loading.attr="disabled" wire:target="simpan">Simpan</x-explore.button>
-                <button type="button" wire:click="batal" class="text-sm text-gray-600 hover:underline cursor-pointer">Batal</button>
+                <x-explore.button class="!w-auto px-6" wire:loading.attr="disabled"
+                    wire:target="simpan">Simpan</x-explore.button>
+                <button type="button" wire:click="batal"
+                    class="text-sm text-gray-600 hover:underline cursor-pointer">Batal</button>
             </div>
         </form>
     @endif
 
     <input type="search" wire:model.live.debounce.300ms="search" placeholder="Cari nama paket…"
-           class="mb-4 w-full sm:w-72 rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+        class="mb-4 w-full sm:w-72 rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
 
     <div class="overflow-x-auto rounded-xl bg-white border border-gray-200">
         <table class="w-full text-sm">
@@ -336,17 +357,23 @@ new #[Layout('layouts::portal'), Title('Paket Wisata')] class extends Component 
                         <td class="px-4 py-3">Rp {{ number_format($p->harga, 0, ',', '.') }}</td>
                         <td class="px-4 py-3 text-gray-600">{{ $p->destinasi->pluck('nama')->join(', ') ?: '—' }}</td>
                         <td class="px-4 py-3">
-                            <span class="text-xs px-2 py-0.5 rounded-full {{ $p->status === 'aktif' ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-600' }}">{{ $p->status }}</span>
+                            <span
+                                class="text-xs px-2 py-0.5 rounded-full {{ $p->status === 'aktif' ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-600' }}">{{ $p->status }}</span>
                         </td>
                         <td class="px-4 py-3 text-right whitespace-nowrap">
-                            <button type="button" wire:click="edit({{ $p->id }})" class="text-emerald-700 hover:underline cursor-pointer">Ubah</button>
+                            <a href="{{ route('mitra.kelola.jadwal', ['paket' => $p->id]) }}" wire:navigate
+                                class="mr-3 text-gray-600 hover:underline" data-test="jadwal-link">Jadwal</a>
+                            <button type="button" wire:click="edit({{ $p->id }})"
+                                class="text-emerald-700 hover:underline cursor-pointer">Ubah</button>
                             <button type="button" wire:click="hapus({{ $p->id }})"
-                                    wire:confirm="Hapus paket {{ $p->nama }}?"
-                                    class="ml-3 text-red-600 hover:underline cursor-pointer">Hapus</button>
+                                wire:confirm="Hapus paket {{ $p->nama }}?"
+                                class="ml-3 text-red-600 hover:underline cursor-pointer">Hapus</button>
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="6" class="px-4 py-8 text-center text-gray-500">Belum ada paket wisata.</td></tr>
+                    <tr>
+                        <td colspan="6" class="px-4 py-8 text-center text-gray-500">Belum ada paket wisata.</td>
+                    </tr>
                 @endforelse
             </tbody>
         </table>

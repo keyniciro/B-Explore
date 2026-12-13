@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class PaketWisata extends Model
 {
     use \App\Support\Tenancy\MilikMitra;
-    
+
     public const STATUS_AKTIF = 'aktif';
 
     protected $table = 'paket_wisata';

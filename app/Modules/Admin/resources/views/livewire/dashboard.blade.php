@@ -2,6 +2,7 @@
 
 use App\Models\ItemPesanan;
 use App\Models\Mitra;
+use App\Models\PencairanDana;
 use App\Models\PesananMitra;
 use App\Models\User;
 use Illuminate\Support\Carbon;
@@ -86,12 +87,22 @@ new #[Layout('layouts::portal'), Title('Dashboard Admin')] class extends Compone
             'maks_omzet' => $maksOmzet,
         ];
     }
+
+    /** @return array{jumlah: int, nominal: int} */
+    public function pencairanMenunggu(): array
+    {
+        $q = PencairanDana::query()->where('status', PencairanDana::STATUS_DIAJUKAN);
+
+        return ['jumlah' => (clone $q)->count(), 'nominal' => (int) (clone $q)->sum('jumlah')];
+    }
 }; ?>
 
 <div class="space-y-6">
     @php
     $r = $this->ringkasan();
+    $tarik = $this->pencairanMenunggu();
 @endphp
+
 
     <div class="flex flex-wrap items-end justify-between gap-4">
         <div>
@@ -233,5 +244,14 @@ new #[Layout('layouts::portal'), Title('Dashboard Admin')] class extends Compone
                 @endforeach
             </div>
         @endif
+    </div>
+
+    <div class="grid gap-4 sm:grid-cols-2">
+        <a href="{{ route('admin.pencairan-dana') }}"
+           class="rounded-xl border p-5 hover:border-amber-400 transition {{ $tarik['jumlah'] > 0 ? 'bg-amber-50 border-amber-200' : 'bg-white border-gray-200' }}" data-test="kartu-pencairan">
+            <p class="text-sm {{ $tarik['jumlah'] > 0 ? 'text-amber-800' : 'text-gray-500' }}">Penarikan dana menunggu</p>
+            <p class="text-3xl font-bold {{ $tarik['jumlah'] > 0 ? 'text-amber-900' : 'text-gray-900' }}">{{ $tarik['jumlah'] }}</p>
+            <p class="text-xs mt-1 {{ $tarik['jumlah'] > 0 ? 'text-amber-800' : 'text-gray-500' }}">Rp {{ number_format($tarik['nominal'], 0, ',', '.') }}</p>
+        </a>
     </div>
 </div>
