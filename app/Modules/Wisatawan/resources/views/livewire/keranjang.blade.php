@@ -34,7 +34,7 @@ new #[Layout('layouts::portal'), Title('Keranjang')] class extends Component {
         $this->refreshCart();
     }
 
-    /** Checkout: keranjang -> pesanan. Setelahnya tetap di halaman keranjang (kosong). */
+        /** Checkout: keranjang -> pesanan menunggu pembayaran, lalu ke halaman bayar. */
     public function checkout(): void
     {
         $this->cartError = null;
@@ -48,13 +48,10 @@ new #[Layout('layouts::portal'), Title('Keranjang')] class extends Component {
             return;
         }
 
-        session()->flash(
-            'status',
-            "Kumpulan tiket / paket telah dipesan (No. {$pesanan->nomor_pesanan}). Terima kasih! Riwayatnya ada di Profil > Riwayat Pesanan."
-        );
+        session()->flash('status', "Pesanan {$pesanan->nomor_pesanan} dibuat. Selesaikan pembayaran sebelum batas waktunya.");
 
         $this->dispatch('cart-updated');
-        $this->redirect(route('keranjang'), navigate: true);
+        $this->redirect(route('pesanan.bayar', $pesanan->nomor_pesanan), navigate: true);
     }
 
     private function me(): User

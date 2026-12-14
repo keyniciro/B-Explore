@@ -2,8 +2,10 @@
 
 namespace App\Support\Pembayaran;
 
+use Exception;
 use Midtrans\Config;
 use Midtrans\Snap;
+use Midtrans\Transaction;
 use RuntimeException;
 
 /**
@@ -26,6 +28,14 @@ class MidtransGateway
     public function clientKey(): string
     {
         return (string) config('services.midtrans.client_key');
+    }
+
+    /** Alamat skrip Snap (popup pembayaran) sesuai environment. */
+    public function snapJsUrl(): string
+    {
+        return $this->isProduction()
+            ? 'https://app.midtrans.com/snap/snap.js'
+            : 'https://app.sandbox.midtrans.com/snap/snap.js';
     }
 
     /**
@@ -71,6 +81,32 @@ class MidtransGateway
             'token' => (string) $hasil->token,
             'redirect_url' => (string) $hasil->redirect_url,
         ];
+    }
+
+    /**
+     * Status transaksi terbaru dari Midtrans (Get Status API / "challenge response").
+     * Null bila Midtrans belum punya transaksi untuk order ini (Snap: pembeli belum memilih
+     * metode bayar, Midtrans menjawab 404). Error lain dilempar sebagai exception.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function statusTransaksi(string $orderId): ?array
+    {
+        $this->terapkanKonfigurasi();
+
+        try {
+            $hasil = Transaction::status($orderId);
+        } catch (Exception $e) {
+            if ((int) $e->getCode() === 404 || str_contains($e->getMessage(), 'HTTP status code: 404')) {
+                return null;
+            }
+
+            throw $e;
+        }
+
+        $data = json_decode((string) json_encode($hasil), true);
+
+        return is_array($data) ? $data : [];
     }
 
     private function terapkanKonfigurasi(): void

@@ -111,7 +111,7 @@ new #[Layout('layouts::portal'), Title('Dashboard')] class extends Component {
         $this->refreshCart();
     }
 
-    /** Checkout: keranjang -> pesanan (langsung dibayar), lalu kembali ke dashboard. */
+        /** Checkout: keranjang -> pesanan menunggu pembayaran, lalu ke halaman bayar. */
     public function checkout(): void
     {
         $this->resetCartMessages();
@@ -125,13 +125,10 @@ new #[Layout('layouts::portal'), Title('Dashboard')] class extends Component {
             return;
         }
 
-        session()->flash(
-            'status',
-            "Kumpulan tiket / paket telah dipesan (No. {$pesanan->nomor_pesanan}). Terima kasih! Riwayatnya ada di Profil > Riwayat Pesanan."
-        );
+        session()->flash('status', "Pesanan {$pesanan->nomor_pesanan} dibuat. Selesaikan pembayaran sebelum batas waktunya.");
 
         $this->dispatch('cart-updated');
-        $this->redirect(route('dashboard'), navigate: true);
+        $this->redirect(route('pesanan.bayar', $pesanan->nomor_pesanan), navigate: true);
     }
 
     private function me(): User

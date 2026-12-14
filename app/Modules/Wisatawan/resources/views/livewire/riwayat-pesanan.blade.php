@@ -36,7 +36,14 @@ new #[Title('Riwayat Pesanan')] class extends Component {
                             <p class="text-sm font-bold">{{ $pesanan->nomor_pesanan }}</p>
                             <p class="text-xs text-zinc-500">{{ $pesanan->created_at->format('d/m/Y H:i') }}</p>
                         </div>
-                        <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-700">
+                                                @php
+                            $warna = match ($pesanan->status) {
+                                \App\Models\Pesanan::STATUS_MENUNGGU_PEMBAYARAN => 'bg-amber-100 text-amber-700',
+                                \App\Models\Pesanan::STATUS_DIBATALKAN, \App\Models\Pesanan::STATUS_KEDALUWARSA => 'bg-slate-200 text-slate-600',
+                                default => 'bg-emerald-100 text-emerald-700',
+                            };
+                        @endphp
+                        <span class="rounded-full px-2 py-0.5 text-xs font-semibold {{ $warna }}">
                             {{ $pesanan->statusLabel() }}
                         </span>
                     </div>
@@ -66,8 +73,15 @@ new #[Title('Riwayat Pesanan')] class extends Component {
 
                     <div class="mt-3 flex items-center justify-between border-t border-zinc-100 pt-3 text-sm dark:border-zinc-700">
                         <span class="font-semibold">Total</span>
-                        <span class="font-extrabold text-emerald-700">Rp.{{ number_format($pesanan->total_bayar, 0, ',', '.') }}</span>
+                                                <span class="font-extrabold text-emerald-700">Rp.{{ number_format($pesanan->total_bayar, 0, ',', '.') }}</span>
                     </div>
+
+                    @if ($pesanan->status === \App\Models\Pesanan::STATUS_MENUNGGU_PEMBAYARAN)
+                        <a href="{{ route('pesanan.bayar', $pesanan->nomor_pesanan) }}" wire:navigate
+                           class="mt-3 block rounded-xl bg-emerald-700 px-4 py-2.5 text-center text-sm font-bold text-white transition hover:bg-emerald-800">
+                            Bayar sekarang
+                        </a>
+                    @endif
                 </div>
             @empty
                 <p class="text-sm text-zinc-500">Belum ada pesanan.</p>
