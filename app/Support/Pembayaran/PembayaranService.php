@@ -77,7 +77,7 @@ class PembayaranService
      * (idempotent). Dipakai webhook, pengecekan otomatis halaman bayar, dan tombol manual.
      * Pesanan yang sudah final tidak membuat Midtrans dihubungi lagi.
      */
-    public function sinkronDariMidtrans(Pesanan $pesanan): Pesanan
+        public function sinkronDariMidtrans(Pesanan $pesanan): Pesanan
     {
         if ($pesanan->status !== Pesanan::STATUS_MENUNGGU_PEMBAYARAN) {
             return $pesanan;
@@ -85,13 +85,21 @@ class PembayaranService
 
         $payload = $this->gateway->statusTransaksi($pesanan->nomor_pesanan);
 
+        Log::info('Sinkron status Midtrans', [
+            'nomor_pesanan' => $pesanan->nomor_pesanan,
+            'ada_transaksi' => $payload !== null,
+            'transaction_status' => $payload['transaction_status'] ?? null,
+            'status_code' => $payload['status_code'] ?? null,
+            'payment_type' => $payload['payment_type'] ?? null,
+            'fraud_status' => $payload['fraud_status'] ?? null,
+        ]);
+
         if ($payload === null) {
             return $pesanan;
         }
 
         return $this->terapkanStatus($pesanan, $payload);
     }
-
     /**
      * Terapkan jawaban Get Status API ke pesanan. Lunas hanya bila: status_code 200 dan
      * (settlement, atau capture dengan fraud_status accept) dan jumlah cocok dengan total pesanan.
