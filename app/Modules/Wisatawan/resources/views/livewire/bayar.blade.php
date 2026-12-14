@@ -156,7 +156,10 @@ new #[Layout('layouts::portal'), Title('Pembayaran')] class extends Component {
     };
 @endphp
 
-<div class="mx-auto max-w-3xl space-y-6" wire:poll.6s="cekOtomatis">
+<div class="mx-auto max-w-3xl space-y-6"
+    wire:poll.6s="cekOtomatis"
+    data-client-key="{{ $gateway->clientKey() }}"
+    data-snap-url="{{ $gateway->snapJsUrl() }}">
     <div class="flex flex-wrap items-end justify-between gap-3">
         <div>
             <p class="text-[11px] font-bold tracking-widest text-emerald-700 uppercase">Pembayaran</p>
@@ -269,6 +272,8 @@ new #[Layout('layouts::portal'), Title('Pembayaran')] class extends Component {
                 <span wire:loading.remove wire:target="cekStatus">Cek status pembayaran</span>
                 <span wire:loading wire:target="cekStatus">Memeriksa...</span>
             </button>
+
+            @include('wisatawan::partials.cara-membayar')
         </section>
     @else
         <section class="rounded-2xl border border-slate-200 bg-slate-50 p-5 text-center">
@@ -281,8 +286,8 @@ new #[Layout('layouts::portal'), Title('Pembayaran')] class extends Component {
 
 @script
 <script>
-    const kunciKlien = @js($gateway->clientKey());
-    const urlSnap = @js($gateway->snapJsUrl());
+    const kunciKlien = $wire.$el.dataset.clientKey;
+    const urlSnap = $wire.$el.dataset.snapUrl;
 
     // Skrip Snap dimuat sekali, saat pertama dibutuhkan (aman untuk navigasi wire:navigate).
     const muatSnap = () => {
