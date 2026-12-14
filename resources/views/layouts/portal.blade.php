@@ -3,6 +3,10 @@
     $user = auth()->user();
     $adalahMitra = $user?->hasRole(\App\Models\User::ROLE_MITRA) ?? false;
     $adalahAdmin = $user?->role === \App\Models\User::ROLE_ADMIN;
+    // Badge jumlah penarikan dana yang menunggu persetujuan (hanya dihitung untuk admin).
+    $pencairanMenunggu = $adalahAdmin
+        ? \App\Models\PencairanDana::query()->where('status', \App\Models\PencairanDana::STATUS_DIAJUKAN)->count()
+        : 0;
     // Foto profil mitra = foto destinasi yang diunggah saat mendaftar (kolom mitra.logo).
     $fotoMitra = $user?->role === \App\Models\User::ROLE_MITRA && $user->mitra?->logo
         ? \Illuminate\Support\Facades\Storage::disk('public')->url($user->mitra->logo)
@@ -39,6 +43,7 @@
                     @php
                         $dashAdminAktif = request()->routeIs('admin.dashboard');
                         $verifAdminAktif = request()->routeIs('admin.verifikasi-mitra*');
+                        $pencairanAdminAktif = request()->routeIs('admin.pencairan-dana*');
                     @endphp
                     <a href="{{ route('admin.dashboard') }}"
                     @if ($dashAdminAktif) aria-current="page" @endif
@@ -47,6 +52,15 @@
                     @if ($verifAdminAktif) aria-current="page" @endif
                     class="rounded-full px-3 py-1 text-sm transition {{ $verifAdminAktif ? 'bg-emerald-700 font-semibold text-white shadow-sm hover:bg-emerald-800' : 'text-gray-600 hover:bg-emerald-50 hover:text-emerald-700' }}"
                     data-test="verifikasi-mitra-link">Verifikasi Mitra</a>
+                    <a href="{{ route('admin.pencairan-dana') }}"
+                    @if ($pencairanAdminAktif) aria-current="page" @endif
+                    class="rounded-full px-3 py-1 text-sm transition {{ $pencairanAdminAktif ? 'bg-emerald-700 font-semibold text-white shadow-sm hover:bg-emerald-800' : 'text-gray-600 hover:bg-emerald-50 hover:text-emerald-700' }}"
+                    data-test="pencairan-dana-link">
+                        Pencairan Dana
+                        @if ($pencairanMenunggu > 0)
+                            <span class="ml-1 inline-block rounded-full bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800 align-middle">{{ $pencairanMenunggu }}</span>
+                        @endif
+                    </a>
                 @else
                     <a href="{{ route('dashboard') }}"
                     @if (request()->routeIs('dashboard', 'tentang-kami')) aria-current="page" @endif

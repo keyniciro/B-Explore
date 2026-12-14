@@ -294,13 +294,14 @@ new #[Layout('layouts::portal'), Title('Dashboard Mitra')] class extends Compone
             <p class="mt-1 text-xs text-gray-400">Pesanan non-batal</p>
         </div>
 
-        <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-5">
+                <a href="{{ route('mitra.kelola.dompet') }}" wire:navigate data-test="kartu-saldo"
+           class="block rounded-xl bg-emerald-50 border border-emerald-200 p-5 hover:border-emerald-400 transition">
             <p class="text-sm text-emerald-800">Saldo dompet aktual</p>
             <p class="mt-1 text-2xl font-bold text-emerald-900">
                 Rp {{ number_format($this->saldoDompet, 0, ',', '.') }}
             </p>
-            <p class="mt-1 text-xs text-emerald-700">Masuk otomatis saat pesanan selesai</p>
-        </div>
+            <p class="mt-1 text-xs text-emerald-700">Masuk otomatis saat pesanan selesai · Lihat &amp; tarik saldo →</p>
+        </a>
     </div>
 
     {{-- Grafik Pendapatan Bersih Harian --}}

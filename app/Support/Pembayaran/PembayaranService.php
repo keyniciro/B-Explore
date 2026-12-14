@@ -7,6 +7,7 @@ use App\Models\JadwalPaket;
 use App\Models\Pembayaran;
 use App\Models\Pesanan;
 use App\Models\PesananMitra;
+use App\Support\Keuangan\DompetService;
 use DomainException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -16,7 +17,10 @@ use Illuminate\Support\Facades\Log;
  */
 class PembayaranService
 {
-    public function __construct(private readonly MidtransGateway $gateway) {}
+    public function __construct(
+        private readonly MidtransGateway $gateway,
+        private readonly DompetService $dompet,
+    ) {}
 
     /**
      * Pastikan pesanan yang menunggu pembayaran punya Snap token. Aman dipanggil berulang:
@@ -193,6 +197,12 @@ class PembayaranService
                 }
 
                 Pembayaran::where('pesanan_id', $terkunci->id)->update($ubah);
+
+                // Dana masuk dompet mitra setelah lunas (idempoten per pesanan_mitra).
+                PesananMitra::withoutGlobalScopes()
+                    ->where('pesanan_id', $terkunci->id)
+                    ->get()
+                    ->each(fn (PesananMitra $pm) => $this->dompet->kreditDariPesanan($pm));
             } elseif (in_array($terkunci->status, [Pesanan::STATUS_KEDALUWARSA, Pesanan::STATUS_DIBATALKAN], true)) {
                 Log::critical('Pembayaran masuk untuk pesanan yang sudah ditutup, perlu ditinjau manual', [
                     'nomor_pesanan' => $terkunci->nomor_pesanan,

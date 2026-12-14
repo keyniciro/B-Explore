@@ -20,15 +20,17 @@ use InvalidArgumentException;
  * database: pesanan -> pesanan_mitra (dipecah per mitra, komisi di-snapshot) -> item_pesanan,
  * catatan pembayaran (menunggu, dengan batas waktu bayar), kuota jadwal terpotong (menahan
  * kuota), lalu keranjang dikosongkan.
- *
  * Pesanan baru menjadi lunas lewat Midtrans (lihat Support\Pembayaran). Selama belum lunas,
  * bagian mitra tidak terlihat di dashboard mitra (scope 'lunas' di PesananMitra).
+ * Kredit ke dompet mitra dilakukan saat pembayaran berhasil (callback Midtrans), bukan saat checkout.
  */
 class CheckoutService
 {
     public const METODE_MIDTRANS = 'midtrans';
 
-    public function __construct(private readonly TouristCartService $cart) {}
+    public function __construct(
+        private readonly TouristCartService $cart,
+    ) {}
 
     /**
      * @throws InvalidArgumentException bila keranjang kosong / ada item bermasalah (pesan siap tampil)
